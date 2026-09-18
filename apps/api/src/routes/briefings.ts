@@ -1,0 +1,12 @@
+import { Router } from 'express';
+import { requireAuth } from '../middleware/auth.js';
+import { listBriefings, getBriefing, listBriefingArticles, setBriefingRead, getBriefingStatus, generateBriefings } from '../controllers/briefings.js';
+const router = Router();
+router.use(requireAuth);
+router.get('/', listBriefings);
+router.get('/status', getBriefingStatus);
+router.get('/articles', listBriefingArticles);
+router.post('/generate', generateBriefings);
+router.get('/:id', getBriefing);
+router.put('/:id/read', setBriefingRead);
+export default router;

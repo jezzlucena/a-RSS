@@ -30,9 +30,9 @@ async function cacheOrKeep(sourceUrl: string, entryId: string): Promise<string> 
 
 /**
  * Background pipeline: fetch the article via the paywall-bypass chain, settle the
- * illustration, store rawHtml. Summarization is deferred — we only call Claude when
- * a user actually expands the card (`POST /entries/:id/summarize`). This keeps
- * Anthropic spend bounded by reader interest rather than firehose volume.
+ * illustration, store rawHtml. Single-article summarization is deferred until the
+ * reader expands a card (`POST /entries/:id/summarize`). The optional Briefings
+ * pipeline separately synthesizes groups using these stored bodies.
  *
  * Fallback: when every bypass strategy fails, fall back to whatever RSS-feed HTML
  * pollSource saved on the entry (item.content / content:encoded / summary). The

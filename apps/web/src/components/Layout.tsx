@@ -4,6 +4,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useSourcesStore } from '@/stores/sources';
 import { useFeedStore } from '@/stores/feed';
 import { useThemeStore } from '@/stores/theme';
+import { startBriefingsPolling, useBriefingsStore } from '@/stores/briefings';
 
 const topNavClass = ({ isActive }: { isActive: boolean }) =>
   `font-mono text-chip uppercase px-1 py-1 transition-colors ${
@@ -31,6 +32,18 @@ export function Layout({ children }: { children: ReactNode }) {
   const { categories, sources, unreadCounts, load } = useSourcesStore();
 
   const loadInitial = useFeedStore((s) => s.loadInitial);
+
+  const briefingUnread = useBriefingsStore((s) => s.status?.unreadCount ?? 0);
+  useEffect(() => {
+    const store = useBriefingsStore.getState();
+    store.reset();
+    if (!me?.id) return;
+    void store.load();
+    const polling = startBriefingsPolling();
+    const visible = () => { if (!document.hidden) void polling.refresh(); };
+    document.addEventListener('visibilitychange', visible);
+    return () => { polling.stop(); document.removeEventListener('visibilitychange', visible); };
+  }, [me?.id]);
 
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -78,6 +91,10 @@ export function Layout({ children }: { children: ReactNode }) {
           <UnreadBadge count={unreadCounts.all} />
         </NavLink>
       </nav>
+
+      <NavLink to="/briefings" className={sideNavClass}>
+        <span className="min-w-0 flex-1 truncate">Briefings</span><UnreadBadge count={briefingUnread} />
+      </NavLink>
 
       {/* Title links to the Categories management page; kept visible even when empty. */}
       <NavLink to="/categories" className={sectionLinkClass}>
@@ -151,6 +168,7 @@ export function Layout({ children }: { children: ReactNode }) {
               moves into the retractable sidebar (see the mobile panel). */}
           <nav className="hidden flex-1 items-center gap-6 overflow-x-auto lg:flex">
             <NavLink to="/feed/all" className={topNavClass}>Feed</NavLink>
+            <NavLink to="/briefings" className={topNavClass}>Briefings</NavLink>
             <NavLink to="/sources" className={topNavClass}>Sources</NavLink>
             <NavLink to="/categories" className={topNavClass}>Categories</NavLink>
             <NavLink to="/settings" className={topNavClass}>Settings</NavLink>

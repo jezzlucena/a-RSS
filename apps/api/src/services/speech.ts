@@ -1,5 +1,5 @@
 import { DEFAULT_SPEECH_MODEL, DEFAULT_SPEECH_VOICE, type SpeechSettings, type SpeechErrorCode } from '@a-rss/shared';
-import { decryptSecret } from './userSecrets.js';
+import { decryptSecret, maskSavedSecret } from './userSecrets.js';
 import { HttpError } from '../middleware/errors.js';
 
 interface UserSpeechState {
@@ -10,6 +10,7 @@ export function buildSpeechSettings(user: UserSpeechState): SpeechSettings {
   return {
     provider: user.speech?.provider === 'elevenlabs' ? 'elevenlabs' : 'system',
     configured: Boolean(user.speech?.apiKeyEnc),
+    apiKeyMasked: maskSavedSecret(user.speech?.apiKeyEnc),
     voiceId: user.speech?.voiceId ?? DEFAULT_SPEECH_VOICE,
     modelId: user.speech?.modelId ?? DEFAULT_SPEECH_MODEL,
   };

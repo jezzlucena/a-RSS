@@ -11,6 +11,7 @@ struct DTODecodingTests {
         let settings = try decoder.decode(SpeechSettings.self, from: Data(#"{"provider":"elevenlabs","configured":true,"voiceId":"voice-1","modelId":"eleven_multilingual_v2"}"#.utf8))
         #expect(settings.provider == .elevenlabs)
         #expect(settings.configured)
+        #expect(settings.apiKeyMasked == nil, "older servers omit the hint")
         let me = try decoder.decode(MeResponse.self, from: Data(Fixtures.me.utf8))
         #expect(me.speech == nil)
         let request = UpdateSpeechSettingsRequest(provider: .system)
@@ -60,8 +61,20 @@ struct DTODecodingTests {
         #expect(active.configured)
         #expect(active.transport == .openaiCompatible)
         #expect(active.model == "gpt-4.1")
+        #expect(active.apiKeyMasked == nil, "older servers omit the hint")
         #expect(active.defaultBaseUrl == "https://api.openai.com/v1")
         #expect(me.llm.providers[2].transport == .unknown)
+    }
+
+    @Test func savedKeyHintsDecodeAlongsideTheSavedModels() throws {
+        let json = Fixtures.me.replacingOccurrences(of: #""model": "gpt-4.1""#, with: #""apiKeyMasked": "••••••••1234", "model": "gpt-4.1""#)
+        let me = try decoder.decode(MeResponse.self, from: Data(json.utf8))
+        #expect(me.llm.active?.apiKeyMasked == "••••••••1234")
+        #expect(me.llm.active?.model == "gpt-4.1")
+        let speech = try decoder.decode(SpeechSettings.self, from: Data(#"{"provider":"elevenlabs","configured":true,"apiKeyMasked":"••••••••5678","voiceId":"saved-voice","modelId":"saved-model"}"#.utf8))
+        #expect(speech.apiKeyMasked == "••••••••5678")
+        #expect(speech.voiceId == "saved-voice")
+        #expect(speech.modelId == "saved-model")
     }
 
     @Test func llmRequestsEncodeTriStatePatches() throws {

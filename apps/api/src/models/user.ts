@@ -27,6 +27,14 @@ const speechSettingsSchema = new Schema({
   modelId: { type: String, default: DEFAULT_SPEECH_MODEL },
 }, { _id: false });
 
+const briefingValidationSchema = new Schema({
+  fingerprint: { type: String, required: true },
+  status: { type: String, enum: ['valid', 'invalid'], required: true },
+  tokenParameter: { type: String, enum: ['max_tokens', 'max_completion_tokens'], default: 'max_tokens' },
+  checkedAt: { type: Date, required: true },
+  error: { type: new Schema({ code: String, message: String, retryable: Boolean }, { _id: false }), default: null },
+}, { _id: false });
+
 const userSchema = new Schema(
   {
     email: { type: String, required: true, unique: true, lowercase: true, trim: true, index: true },
@@ -35,6 +43,9 @@ const userSchema = new Schema(
     appleSub: { type: String, default: null, index: true, sparse: true },
     displayName: { type: String, default: null },
     llm: { type: llmSettingsSchema, default: () => ({}) },
+    llmRevision: { type: Number, default: 0 },
+    briefingsEnabled: { type: Boolean, default: true },
+    briefingValidation: { type: briefingValidationSchema, default: null },
     speech: { type: speechSettingsSchema, default: () => ({}) },
   },
   { timestamps: true },

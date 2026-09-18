@@ -70,6 +70,22 @@ struct AuthStoreTests {
         #expect(store.isLlmConfigured)
     }
 
+    @Test func reloadMeRefreshesSavedProviderValuesAndKeyHint() async {
+        let api = FakeARSSAPI()
+        api.restoreSessionResult = true
+        let store = AuthStore(api: api)
+        await store.hydrate()
+        var provider = Make.providerState(.custom, configured: true, model: "saved-model", baseUrl: "https://saved.example/v1")
+        provider.apiKeyMasked = "••••••••1234"
+        var updated = FakeARSSAPI.defaultMe
+        updated.llm = LLMSettings(provider: .custom, providers: [provider])
+        api.meResult = .success(updated)
+        await store.reloadMe()
+        #expect(store.activeProvider?.model == "saved-model")
+        #expect(store.activeProvider?.baseUrl == "https://saved.example/v1")
+        #expect(store.activeProvider?.apiKeyMasked == "••••••••1234")
+    }
+
     @Test func llmSettingsActionsCallTheApiAndRefetchMe() async throws {
         let api = FakeARSSAPI()
         api.restoreSessionResult = true

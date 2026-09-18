@@ -14,6 +14,8 @@ import { HttpError } from '../middleware/errors.js';
 import { encryptSecret } from '../services/userSecrets.js';
 import { buildLlmSettings, normalizeBaseUrl } from '../services/llm/index.js';
 import { buildSpeechSettings } from '../services/speech.js';
+import { buildBriefingSettings } from '../services/briefings/settings.js';
+import { enqueueIfEligible } from '../services/briefings/scheduler.js';
 
 async function loadUser(req: Request): Promise<UserDoc> {
   const user = await User.findById(getUserId(req));
@@ -43,6 +45,7 @@ export const getMe: RequestHandler = async (req, res) => {
     authMethods,
     llm: buildLlmSettings(user),
     speech: buildSpeechSettings(user),
+    briefings: buildBriefingSettings(user),
   };
   res.json(response);
 };
@@ -51,8 +54,11 @@ export const getMe: RequestHandler = async (req, res) => {
 export const selectLlmProvider: RequestHandler = async (req, res) => {
   const { provider } = selectLlmProviderRequest.parse(req.body);
   const user = await loadUser(req);
+  const changed = user.llm.provider !== provider;
   user.llm.provider = provider;
+  if (changed) user.llmRevision = (user.llmRevision ?? 0) + 1;
   await user.save();
+  if (changed) await enqueueIfEligible(user.id);
   res.status(204).end();
 };
 
@@ -97,8 +103,13 @@ export const upsertLlmCredential: RequestHandler = async (req, res) => {
     throw new HttpError(400, 'base_url_required', 'Enter the base URL of your OpenAI-compatible endpoint');
   }
 
+  const activeChanged = user.llm.provider === provider && (
+    body.apiKey !== undefined || !existing || (existing.model ?? null) !== model || (existing.baseUrl ?? null) !== baseUrl
+  );
   user.llm.credentials.set(provider, { apiKeyEnc, model, baseUrl });
+  if (activeChanged) user.llmRevision = (user.llmRevision ?? 0) + 1;
   await user.save();
+  if (activeChanged) await enqueueIfEligible(user.id);
   res.status(204).end();
 };
 
@@ -107,6 +118,7 @@ export const removeLlmCredential: RequestHandler = async (req, res) => {
   const provider = parseProviderParam(req);
   const user = await loadUser(req);
   user.llm.credentials.delete(provider);
+  if (user.llm.provider === provider) user.llmRevision = (user.llmRevision ?? 0) + 1;
   await user.save();
   res.status(204).end();
 };

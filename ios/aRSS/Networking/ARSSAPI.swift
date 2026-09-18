@@ -24,6 +24,16 @@ nonisolated protocol ARSSAPI: Sendable {
     func removeSpeechCredential() async throws -> SpeechSettings
     func createSpeech(text: String) async throws -> Data
 
+    // Briefings
+    func briefings(unreadOnly: Bool, cursor: String?) async throws -> BriefingPage
+    func briefingArticles(bucket: BriefingsSection, cursor: String?) async throws -> BriefingArticlePage
+    func briefing(id: String) async throws -> Briefing
+    func briefingStatus() async throws -> BriefingStatus
+    func generateBriefings() async throws -> BriefingGenerateResponse
+    func testBriefingConnection() async throws -> BriefingGenerateResponse
+    func setBriefingRead(id: String, isRead: Bool) async throws -> Bool
+    func updateBriefingSettings(enabled: Bool) async throws -> BriefingSettings
+
     // Feed
     func fetchFeed(scope: FeedScope, order: FeedOrder, unreadOnly: Bool, cursor: String?) async throws -> FeedResponse
     func unreadCounts() async throws -> UnreadCounts

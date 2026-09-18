@@ -10,6 +10,8 @@ const identifier = z.string().trim().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/);
 export const speechSettings = z.object({
   provider: speechProvider,
   configured: z.boolean(),
+  /** Display-only saved-key hint, absent on older servers. */
+  apiKeyMasked: z.string().nullable().optional(),
   voiceId: z.string(),
   modelId: z.string(),
 });

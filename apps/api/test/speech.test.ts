@@ -7,11 +7,12 @@ const user = () => ({ speech: { provider: 'elevenlabs', apiKeyEnc: encryptSecret
 afterEach(() => vi.unstubAllGlobals());
 
 describe('speech settings and input', () => {
-  it('defaults old accounts to system speech and never serializes keys', () => {
+  it('defaults old accounts to system speech and serializes only a masked key hint', () => {
     expect(buildSpeechSettings({})).toMatchObject({ provider: 'system', configured: false });
     const settings = buildSpeechSettings(user());
-    expect(settings).toMatchObject({ provider: 'elevenlabs', configured: true, voiceId: 'voice-123' });
-    expect(JSON.stringify(settings)).not.toMatch(/private-key|apiKey|v1:/);
+    expect(settings).toMatchObject({ provider: 'elevenlabs', configured: true, voiceId: 'voice-123', apiKeyMasked: '••••••••-key' });
+    expect(JSON.stringify(settings)).not.toMatch(/private-key|apiKeyEnc|v1:/);
+    expect(settings).not.toHaveProperty('apiKey');
   });
   it('rejects blank, oversized and invalid settings input', () => {
     for (const text of ['', '  ', 'a'.repeat(4_001)]) expect(createSpeechRequest.safeParse({ text }).success).toBe(false);

@@ -20,6 +20,10 @@ struct SpeechSettingsSection: View {
                 Text("ElevenLabs").tag(SpeechProvider.elevenlabs)
             }
             if provider == .elevenlabs {
+                LabeledContent("Saved API key") {
+                    Text(settings.apiKeyMasked ?? (settings.configured ? "Saved (hidden)" : "Not set"))
+                        .font(.body.monospaced())
+                }
                 SecureField(settings.configured ? "Replace API key (optional)" : "ElevenLabs API key", text: $apiKey)
                     .textContentType(.password)
                     .textInputAutocapitalization(.never)

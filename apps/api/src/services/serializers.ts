@@ -1,5 +1,5 @@
 import type { CategoryDoc } from '../models/category.js';
-import type { SourceDoc } from '../models/source.js';
+import { SOURCE_POLL_INTERVAL_MS, type SourceDoc } from '../models/source.js';
 import type { EntryDoc } from '../models/entry.js';
 import type { Category, Source, Entry } from '@a-rss/shared';
 
@@ -18,7 +18,8 @@ export function serializeSource(s: SourceDoc): Source {
     siteUrl: s.siteUrl ?? null,
     title: s.title,
     categoryId: s.categoryId ? String(s.categoryId) : null,
-    pollIntervalMs: s.pollIntervalMs,
+    // Keep the wire field for existing clients; polling no longer varies by source.
+    pollIntervalMs: SOURCE_POLL_INTERVAL_MS,
     bypassStrategy: (s.bypassStrategy ?? 'default') as Source['bypassStrategy'],
     lastPolledAt: s.lastPolledAt ? s.lastPolledAt.toISOString() : null,
   };

@@ -134,6 +134,8 @@ export const llmProviderState = z.object({
   shortLabel: z.string(),
   protocol: llmProtocol,
   configured: z.boolean(),
+  /** Display-only saved-key hint. Omitted by older servers; never send it as a replacement key. */
+  apiKeyMasked: z.string().nullable().optional(),
   model: z.string().nullable(),
   defaultModel: z.string().nullable(),
   baseUrl: z.string().nullable(),

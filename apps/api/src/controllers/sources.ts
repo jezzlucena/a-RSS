@@ -8,7 +8,7 @@ import { getUserId } from '../middleware/auth.js';
 import { HttpError } from '../middleware/errors.js';
 import { serializeSource } from '../services/serializers.js';
 import { fetchFeedMetadata } from '../services/feedMetadata.js';
-import { schedulePoll, unschedulePoll, pollNow } from '../services/agendaService.js';
+import { unschedulePoll, pollNow, processEntryNow } from '../services/agendaService.js';
 import { pollSource } from '../jobs/pollSource.js';
 
 async function assertCategoryOwned(userId: string, categoryId?: string | null): Promise<void> {
@@ -51,7 +51,6 @@ export const createSource: RequestHandler = async (req, res) => {
     categoryId: body.categoryId ?? null,
     bypassStrategy: body.bypassStrategy ?? 'default',
   });
-  await schedulePoll(source.id, source.pollIntervalMs);
   // Kick off an immediate poll so entries appear without waiting for the first interval.
   await pollNow(source.id);
   res.status(201).json(serializeSource(source));
@@ -128,7 +127,8 @@ export const refreshSource: RequestHandler = async (req, res) => {
   if (!source) throw new HttpError(404, 'not_found');
 
   try {
-    await pollSource(source.id);
+    const result = await pollSource(source.id);
+    for (const entryId of result.insertedIds) await processEntryNow(entryId);
   } catch (err) {
     throw new HttpError(
       502,

@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Mirrors apps/web/src/pages/Settings.tsx: account, appearance, Anthropic key, password,
-/// diagnostics.
+/// Mirrors apps/web/src/pages/Settings.tsx: account, appearance, AI providers, speech,
+/// password and diagnostics.
 struct SettingsView: View {
     @Environment(AuthStore.self) private var auth
     @Environment(ThemeStore.self) private var theme
@@ -39,6 +39,7 @@ struct SettingsView: View {
             }
 
             AIProviderSection()
+            BriefingsSettingsSection()
             OnDeviceSection()
             SpeechSettingsSection()
             PasswordSection()
@@ -47,6 +48,7 @@ struct SettingsView: View {
         .scrollContentBackground(.hidden)
         .background(Color.paper.ignoresSafeArea())
         .navigationTitle("Settings")
+        .task { await auth.reloadMe() }
     }
 }
 
@@ -83,6 +85,19 @@ struct AIProviderSection: View {
                 .disabled(saving)
 
                 LabeledContent("Status", value: provider.configured ? "Configured" : "Not set")
+                LabeledContent("Current model") {
+                    Text((provider.model ?? provider.defaultModel ?? "Not set") + (provider.model == nil && provider.defaultModel != nil ? " (default)" : ""))
+                        .font(.body.monospaced()).textSelection(.enabled)
+                }
+                LabeledContent("Saved API key") {
+                    Text(provider.apiKeyMasked ?? (provider.configured && provider.requiresKey ? "Saved (hidden)" : "Not set"))
+                        .font(.body.monospaced())
+                }
+                if let endpoint = provider.baseUrl ?? provider.defaultBaseUrl {
+                    LabeledContent("Endpoint") {
+                        Text(endpoint).font(.body.monospaced()).textSelection(.enabled)
+                    }
+                }
 
                 SecureField(keyLabel(for: provider), text: $apiKey, prompt: Text(provider.keyPlaceholder ?? "API key"))
                     .textContentType(.password)
@@ -134,12 +149,15 @@ struct AIProviderSection: View {
         } footer: {
             Text(footer)
         }
-        .onChange(of: active?.id, initial: true) { _, _ in seed() }
+        .onChange(of: active, initial: true) { previous, current in
+            if previous?.id != current?.id { seed() }
+            else { syncSavedValues() }
+        }
     }
 
     private var footer: LocalizedStringKey {
         guard let provider = active else { return "" }
-        var text = "Summaries are generated with your own account at the provider you choose. Keys are encrypted at rest and never shown back to you."
+        var text = "Summaries are generated with your own account at the provider you choose. Keys are encrypted at rest. Saved keys are shown masked, with only the last four characters visible."
         if provider.id == .custom {
             text += " Any OpenAI-compatible endpoint works (Ollama, LM Studio, OpenRouter…); leave the key blank if your server doesn't need one."
         } else if let console = provider.consoleUrl, let host = URL(string: console)?.host {
@@ -152,7 +170,7 @@ struct AIProviderSection: View {
     }
 
     private func keyLabel(for provider: LLMProviderState) -> String {
-        if provider.configured { return "Replace key" }
+        if provider.apiKeyMasked != nil || (provider.requiresKey && provider.configured) { return "Replace key (leave blank to keep)" }
         return provider.requiresKey ? "API key" : "API key (optional)"
     }
 
@@ -165,11 +183,15 @@ struct AIProviderSection: View {
         return !saving && keyValid && hasKey && customComplete
     }
 
-    /// Local fields follow the selected provider (the web keys its panel by provider id).
-    private func seed() {
-        apiKey = ""
+    /// Local fields follow saved settings even when the selected provider stays the same.
+    private func syncSavedValues() {
         model = active?.model ?? ""
         baseUrl = active?.baseUrl ?? ""
+    }
+
+    private func seed() {
+        apiKey = ""
+        syncSavedValues()
         status = nil
         error = nil
     }
@@ -204,6 +226,7 @@ struct AIProviderSection: View {
                 baseUrl: provider.id == .custom ? baseUrl.trimmingCharacters(in: .whitespaces) : nil
             )
             apiKey = ""
+            syncSavedValues()
             status = key.isEmpty ? "Settings saved" : (hadKey ? "API key replaced" : "API key saved")
         } catch {
             self.error = error.userMessage(fallback: "Could not save settings")

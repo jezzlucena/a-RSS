@@ -25,16 +25,6 @@ const parser = new RssParser<Record<string, unknown>, FeedItemExtras>({
   },
 });
 
-export const MIN_INTERVAL_MS = 5 * 60_000;
-export const MAX_INTERVAL_MS = 60 * 60_000;
-const SHRINK = 0.5;
-const GROW = 1.5;
-
-export function adaptInterval(current: number, sawNewEntries: boolean): number {
-  const next = sawNewEntries ? current * SHRINK : current * GROW;
-  return Math.max(MIN_INTERVAL_MS, Math.min(MAX_INTERVAL_MS, Math.round(next)));
-}
-
 function escapeHtml(s: string): string {
   return s
     .replace(/&/g, '&amp;')
@@ -45,10 +35,10 @@ function escapeHtml(s: string): string {
 
 export async function pollSource(
   sourceId: string,
-): Promise<{ inserted: number; insertedIds: string[]; intervalChanged: boolean; pollIntervalMs: number }> {
+): Promise<{ inserted: number; insertedIds: string[] }> {
   const source = await Source.findById(sourceId);
   if (!source) {
-    return { inserted: 0, insertedIds: [], intervalChanged: false, pollIntervalMs: MIN_INTERVAL_MS };
+    return { inserted: 0, insertedIds: [] };
   }
 
   const headers: Record<string, string> = {};
@@ -58,15 +48,8 @@ export async function pollSource(
   const res = await fetch(source.feedUrl, { headers });
   if (res.status === 304) {
     source.lastPolledAt = new Date();
-    const oldInterval = source.pollIntervalMs;
-    source.pollIntervalMs = adaptInterval(oldInterval, false);
     await source.save();
-    return {
-      inserted: 0,
-      insertedIds: [],
-      intervalChanged: source.pollIntervalMs !== oldInterval,
-      pollIntervalMs: source.pollIntervalMs,
-    };
+    return { inserted: 0, insertedIds: [] };
   }
   if (!res.ok) {
     source.lastPolledAt = new Date();
@@ -184,13 +167,6 @@ export async function pollSource(
     }
   }
 
-  const oldInterval = source.pollIntervalMs;
-  source.pollIntervalMs = adaptInterval(oldInterval, inserted > 0);
   await source.save();
-  return {
-    inserted,
-    insertedIds,
-    intervalChanged: source.pollIntervalMs !== oldInterval,
-    pollIntervalMs: source.pollIntervalMs,
-  };
+  return { inserted, insertedIds };
 }

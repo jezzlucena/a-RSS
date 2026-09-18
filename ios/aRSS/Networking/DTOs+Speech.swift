@@ -11,6 +11,7 @@ nonisolated struct SpeechSettings: Codable, Sendable, Hashable {
     var configured: Bool
     var voiceId: String
     var modelId: String
+    var apiKeyMasked: String? = nil
 
     static let defaults = SpeechSettings(provider: .system, configured: false,
                                          voiceId: "JBFqnCBsd6RMkjVDRZzb", modelId: "eleven_multilingual_v2")

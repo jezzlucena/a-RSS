@@ -1,6 +1,6 @@
 import { Schema, model, type InferSchemaType, type HydratedDocument } from 'mongoose';
 
-const DEFAULT_POLL_INTERVAL_MS = 30 * 60_000; // 30 minutes
+export const SOURCE_POLL_INTERVAL_MS = 30 * 60_000;
 
 const sourceSchema = new Schema(
   {
@@ -15,7 +15,6 @@ const sourceSchema = new Schema(
     etag: { type: String, default: null },
     lastModified: { type: String, default: null },
     lastPolledAt: { type: Date, default: null },
-    pollIntervalMs: { type: Number, default: DEFAULT_POLL_INTERVAL_MS },
     bypassStrategy: {
       type: String,
       enum: ['default', 'ladder', 'googlebot', 'wayback', 'archive_ph', 'none'],

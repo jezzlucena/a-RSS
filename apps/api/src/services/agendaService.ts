@@ -1,14 +1,17 @@
 import Agenda, { type Job } from 'agenda';
+import { once } from 'node:events';
 import { env } from '../config/env.js';
 import { pollSource } from '../jobs/pollSource.js';
 import { processEntry } from '../jobs/processEntry.js';
-import { Source } from '../models/source.js';
+import { Source, SOURCE_POLL_INTERVAL_MS } from '../models/source.js';
 import { Entry } from '../models/entry.js';
 import { logger } from './logger.js';
+import { initBriefingScheduler, detachBriefingScheduler } from './briefings/scheduler.js';
 
 let agenda: Agenda | null = null;
 
 const POLL_JOB = 'poll-source';
+const POLL_ALL_JOB = 'poll-all-sources';
 const PROCESS_JOB = 'process-entry';
 
 const PROCESS_BACKOFF_MIN = [5, 30] as const; // attempt 1 fail → 5min; attempt 2 fail → 30min
@@ -38,6 +41,14 @@ export async function initAgenda(): Promise<void> {
     processEvery: '30 seconds',
     defaultLockLifetime: 5 * 60_000,
   });
+  // Remove legacy schedules before the worker can start running them.
+  await once(agenda, 'ready');
+
+  agenda.define(POLL_ALL_JOB, { concurrency: 1 }, async () => {
+    // Read the current set each time so newly added/imported sources are included.
+    const sources = await Source.find({}).select('_id');
+    for (const source of sources) await pollNow(source.id);
+  });
 
   agenda.define(POLL_JOB, { concurrency: 4 }, async (job: Job) => {
     const { sourceId } = job.attrs.data as { sourceId: string };
@@ -45,13 +56,6 @@ export async function initAgenda(): Promise<void> {
       const result = await pollSource(sourceId);
       if (result.inserted > 0) {
         logger.info({ sourceId, inserted: result.inserted }, 'poll: new entries');
-      }
-      if (result.intervalChanged) {
-        logger.debug(
-          { sourceId, pollIntervalMs: result.pollIntervalMs },
-          'poll: adjusted interval',
-        );
-        await schedulePoll(sourceId, result.pollIntervalMs);
       }
       if (agenda) {
         for (const id of result.insertedIds) {
@@ -92,11 +96,12 @@ export async function initAgenda(): Promise<void> {
     }
   });
 
+  // Preserve queued manual fetches; only replace the old repeating per-source jobs.
+  await agenda.cancel({ name: POLL_JOB, repeatInterval: { $exists: true } });
+  // Agenda's single repeating job preserves its next run across restarts.
+  await agenda.every(`${SOURCE_POLL_INTERVAL_MS / 60_000} minutes`, POLL_ALL_JOB);
+  await initBriefingScheduler(agenda);
   await agenda.start();
-
-  // Schedule existing sources idempotently.
-  const sources = await Source.find({});
-  for (const s of sources) await schedulePoll(s.id, s.pollIntervalMs);
 
   // On boot, kick processing for any entries left pending from a previous run.
   const pending = await Entry.find({ processingState: 'pending' }).select('_id').limit(500);
@@ -107,16 +112,10 @@ export async function initAgenda(): Promise<void> {
 
 export async function shutdownAgenda(): Promise<void> {
   if (agenda) {
+    detachBriefingScheduler();
     await agenda.stop();
     agenda = null;
   }
-}
-
-export async function schedulePoll(sourceId: string, pollIntervalMs: number): Promise<void> {
-  if (!agenda) return;
-  await agenda.cancel({ name: POLL_JOB, 'data.sourceId': sourceId });
-  const minutes = Math.max(5, Math.round(pollIntervalMs / 60_000));
-  await agenda.every(`${minutes} minutes`, POLL_JOB, { sourceId });
 }
 
 export async function unschedulePoll(sourceId: string): Promise<void> {

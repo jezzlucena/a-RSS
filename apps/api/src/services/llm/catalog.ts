@@ -1,5 +1,6 @@
 import { LLM_PROVIDERS, LLM_PROVIDER_BY_ID, type LlmProviderId, type LlmSettings } from '@a-rss/shared';
 import { env } from '../../config/env.js';
+import { maskSavedSecret } from '../userSecrets.js';
 
 /** The credential subdocument as stored on the user (see models/user.ts). */
 export interface StoredLlmCredential {
@@ -56,7 +57,7 @@ export function isConfigured(id: LlmProviderId, credential: StoredLlmCredential 
   return Boolean(credential?.baseUrl && credential?.model);
 }
 
-/** The `llm` block of GET /me. Never includes key material. */
+/** The `llm` block of GET /me includes a masked suffix, never a usable key or ciphertext. */
 export function buildLlmSettings(user: UserLlmState): LlmSettings {
   return {
     provider: activeProviderId(user),
@@ -68,6 +69,7 @@ export function buildLlmSettings(user: UserLlmState): LlmSettings {
         shortLabel: def.shortLabel,
         protocol: def.protocol,
         configured: isConfigured(def.id, credential),
+        apiKeyMasked: maskSavedSecret(credential?.apiKeyEnc),
         model: credential?.model ?? null,
         defaultModel: effectiveDefaultModel(def.id),
         baseUrl: def.id === 'custom' ? credential?.baseUrl ?? null : null,

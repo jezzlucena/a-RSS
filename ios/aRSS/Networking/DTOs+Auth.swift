@@ -15,6 +15,7 @@ nonisolated struct MeResponse: Codable, Sendable, Hashable {
     var llm: LLMSettings
     // Optional while older servers are upgraded; system speech remains available.
     var speech: SpeechSettings? = nil
+    var briefings: BriefingSettings? = nil
 }
 
 // MARK: - LLM providers (packages/shared/src/llm.ts)
@@ -47,9 +48,11 @@ nonisolated struct LLMProviderState: Codable, Sendable, Hashable, Identifiable {
     var keyPlaceholder: String?
     var consoleUrl: String?
     var requiresKey: Bool
+    /// Display-only; optional while older servers are upgraded.
+    var apiKeyMasked: String? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, label, shortLabel, configured, model, defaultModel, baseUrl, defaultBaseUrl, keyPlaceholder, consoleUrl, requiresKey
+        case id, label, shortLabel, configured, model, defaultModel, baseUrl, defaultBaseUrl, keyPlaceholder, consoleUrl, requiresKey, apiKeyMasked
         case transport = "protocol"
     }
 }

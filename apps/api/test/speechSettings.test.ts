@@ -17,7 +17,7 @@ it('saves encrypted credentials for the authenticated user and keeps an omitted 
   expect(find).toHaveBeenCalledWith('owner');
   expect(user.speech.apiKeyEnc).not.toBe('secret-key');
   expect(decryptSecret(user.speech.apiKeyEnc!)).toBe('secret-key');
-  expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ provider: 'elevenlabs', configured: true, voiceId: 'voice1' }));
+  expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ provider: 'elevenlabs', configured: true, voiceId: 'voice1', apiKeyMasked: '••••••••-key' }));
   expect(JSON.stringify(vi.mocked(res.json).mock.calls)).not.toContain('secret-key');
   const encrypted = user.speech.apiKeyEnc;
   await updateSpeechSettings({ userId: 'owner', body: { modelId: 'eleven_turbo_v2_5' } } as Request, res, next);
@@ -41,4 +41,5 @@ it('removes a key and restores system speech idempotently', async () => {
   for (let i = 0; i < 2; i++) await removeSpeechCredential({ userId: 'owner' } as Request, res, next);
   expect(user.speech.apiKeyEnc).toBeNull();
   expect(user.speech.provider).toBe('system');
+  expect(res.json).toHaveBeenLastCalledWith(expect.objectContaining({ apiKeyMasked: null }));
 });

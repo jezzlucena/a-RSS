@@ -45,3 +45,16 @@ export function decryptSecret(encoded: string): string {
   decipher.setAuthTag(tag);
   return Buffer.concat([decipher.update(ct), decipher.final()]).toString('utf8');
 }
+
+/** Reveal only a suffix for identification; masking happens before settings leave the server. */
+export function maskSavedSecret(encoded: string | null | undefined): string | null {
+  if (!encoded) return null;
+  const mask = '••••••••';
+  try {
+    const secret = decryptSecret(encoded);
+    // Short legacy keys and unreadable credentials must never be exposed or break GET /me.
+    return secret.length > 8 ? `${mask}${secret.slice(-4)}` : mask;
+  } catch {
+    return mask;
+  }
+}

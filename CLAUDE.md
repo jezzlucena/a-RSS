@@ -2,7 +2,8 @@
 
 RSS reader that polls user-configured feeds, fetches each article through a
 paywall-bypass chain, and summarizes it on demand into an intro sentence + 3 bullets via
-Claude. pnpm monorepo (`apps/*`, `packages/*`) plus a native iOS app outside the
+the selected AI provider. Briefings also synthesizes cross-source coverage on a six-hour
+schedule when enabled and the server-side provider passes validation. pnpm monorepo (`apps/*`, `packages/*`) plus a native iOS app outside the
 workspace. Solo-developer project, personal-use scale — optimize for clarity and
 correctness over throughput.
 
@@ -73,6 +74,11 @@ the active provider has one. `SUMMARIZER_MODEL` (default `claude-haiku-4-5`, und
 append date suffixes to Claude model ids) is only the Anthropic default; other defaults live
 in `packages/shared/src/llm.ts` and every model is overridable per account.
 
+Settings reloads `/me` on opening and displays the saved model override (or explicitly
+labeled default), endpoint and `apiKeyMasked` hint. LLM and speech hints are produced on
+the server with only the final four key characters visible; full keys and ciphertext never
+leave settings responses. Replacement-key inputs stay blank and never submit the hint.
+
 Compose overrides `MONGO_URL` and `LADDER_URL` to container hostnames. Note the code
 default for `LADDER_URL` is port 8080 while compose/.env.example use 8190 — trust `.env`.
 
@@ -94,9 +100,11 @@ types. If a shared change "doesn't take", rebuild shared first.
 **`pnpm lint` is broken** — the scripts reference ESLint but no config or binary
 exists. Don't run it, don't "fix" it as a side effect; `tsc` is the safety net.
 
-Tests: six pure-function suites in `apps/api/test/` (feed cursors, fetcher strategy
-ladder, image URLs, OPML, poll interval adaptation, tokens). None touch Mongo, no
-supertest. Web playback and binary transport have Node-only Vitest tests in apps/web/test/. `test/setup.ts` seeds every env var `env.ts` requires; if you
+Tests in `apps/api/test/` cover feed cursors, the fetcher strategy ladder, image URLs,
+OPML, fixed feed scheduling, Briefings, tokens, and other services. Most tests use
+no Mongo or live providers. `briefingsIntegration.test.ts` runs only when
+`BRIEFINGS_TEST_MONGO_URL` is set and creates/drops its own uniquely named test database;
+LLM calls remain mocked. No supertest. Web playback and binary transport have Node-only Vitest tests in apps/web/test/. `test/setup.ts` seeds every env var `env.ts` requires; if you
 add a required var to `env.ts`, add it there too or every suite that imports `env`
 exits mid-run.
 
@@ -174,9 +182,9 @@ is the only place a Mongoose doc becomes an API shape; add fields there, not ad 
   `inline` image (tagged `og`); if the page has none, the inline image stays. The winner is
   cached to MinIO/S3. On total failure, falls back to `rawHtml` if long enough
   (`error = "feed_fallback: …"`), else `failed`.
-- `POST /entries/:id/summarize` is the only server-side path that calls a model →
-  `summarized`. Summarization is deliberately not in the background pipeline: spend is
-  bounded by reader interest, not feed volume. `PUT /entries/:id/summary` is the second
+- `POST /entries/:id/summarize` is the server-side path that stores an article summary →
+  `summarized`. Single-article summarization stays on demand. Briefings separately uses
+  server-side AI for cross-source generation when enabled. `PUT /entries/:id/summary` is the second
   path: a client-produced summary (iOS on-device Apple Foundation Models), stored once and
   never overwritten.
 - `POST /entries/:id/retry` resets to `pending`.
@@ -201,10 +209,42 @@ Read state: writes are scoped to a `feedContext`, reads ignore it. Read the docb
 
 Wiring lives only in `services/agendaService.ts`; `jobs/pollSource.ts` and
 `jobs/processEntry.ts` are plain async functions (so they're callable from controllers
-and testable). `poll-source` (concurrency 4) does conditional GETs with ETag/Last-Modified
-and adapts the interval between 5 and 60 minutes; scheduling cancels-then-`every()`s so
-it's idempotent. `process-entry` (concurrency 2) retries with [5, 30] minute backoff, max
-3. On boot, pending entries are re-enqueued.
+and testable). One `poll-all-sources` job runs every 30 minutes and queues the current
+set of sources, including OPML imports. `poll-source` (concurrency 4) does conditional
+GETs with ETag/Last-Modified; it never adjusts the schedule. Explicit fetches and newly
+added sources enqueue immediate polls. Startup removes legacy repeating per-source
+jobs while preserving queued manual fetches and the global job's next run. The source
+API retains `pollIntervalMs` as a fixed 30-minute value for client compatibility.
+`process-entry` (concurrency 2) retries with [5, 30] minute backoff, max 3. Both scheduled
+and manual polls enqueue new entries for processing. On boot, pending entries are
+re-enqueued.
+
+### Briefings
+
+`services/briefings/` owns the independent six-hour dispatcher, durable account runs,
+connection validation, title grouping, and one-request generation from stored bodies.
+Default-on preferences are gated by a successful provider test; explicit opt-outs persist.
+The transport disables SDK/application retries for generation. Existing article prompts
+and their retry behavior are unchanged. Never route Briefings through on-device AI.
+
+Articles qualify by `createdAt` within the run's last 24 hours and must be unread: any
+account read receipt excludes an article, regardless of feed context. Recheck read state
+before sending each title batch. Classification uses at most 40 titles / 8,000 characters,
+short request-local IDs, and ID-only singleton output; sparse cross-batch reconciliation
+preserves unmatched groups locally. Classification/merge calls have a two-minute deadline
+and no retries; individual transient/invalid batches do not discard successful work.
+Groups need two distinct feeds and usable text from every member. Vague/promotional
+classifications are visible buckets. Singletons, missing-body groups, and failures remain
+unbriefed. Published Briefings are immutable snapshots with independent read state and
+publisher-link citations. Publication precedes entry markers; the next run repairs an
+interrupted marker write. A partial unique active-run index, renewable lease, and unique
+Briefing membership index prevent overlapping work and duplicate publication without
+Mongo transactions. Interrupted paid calls are not replayed on restart.
+
+Shared contracts live in `briefings.ts`; both clients have separate Briefings stores.
+Refresh reads saved data; Generate now queues paid work and polls status every three
+seconds. Catalyst toolbar actions follow the active section. See `docs/briefings.md` for
+API routes, limits, test instructions, and rollout/manual verification.
 
 ### Fetch chain and paywalls
 
@@ -388,7 +428,7 @@ TEST_RUNNER_SMOKE_EMAIL=… TEST_RUNNER_SMOKE_PASSWORD=… xcodebuild … -only-
   load-bearing (Ladder no-encode, express-async-errors ordering, route order in
   `routes/sources.ts`, read-state semantics, theme file coupling). When you rely on an
   invariant that isn't obvious from the code, write it down the same way.
-- Idempotency by default: `$setOnInsert` upserts, cancel-then-schedule jobs,
+- Idempotency by default: `$setOnInsert` upserts, a single recurring fetch job,
   conditional GETs. New write paths should survive being run twice.
 - Accessibility is real here: `role="alert"/"status"`, `aria-*` on controls,
   `aria-hidden` on decorative glyphs, labels on inputs, global focus-visible ring,

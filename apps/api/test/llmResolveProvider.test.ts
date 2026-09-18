@@ -49,19 +49,20 @@ describe('normalizeBaseUrl', () => {
 });
 
 describe('buildLlmSettings', () => {
-  it('reports configuration per provider without leaking key material', () => {
+  it('reports saved settings and masked keys without exposing credentials', () => {
     const settings = buildLlmSettings(user('kimi', {
-      kimi: { apiKeyEnc: encryptSecret('sk-kimi'), model: null },
+      kimi: { apiKeyEnc: encryptSecret('sk-kimi-private-1234'), model: 'saved-model-id' },
       custom: { baseUrl: 'http://localhost:1234/v1', model: 'local' },
     }));
     expect(settings.provider).toBe('kimi');
     expect(settings.providers.map((p) => p.id)).toEqual(['anthropic', 'openai', 'gemini', 'deepseek', 'qwen', 'kimi', 'custom']);
     const byId = Object.fromEntries(settings.providers.map((p) => [p.id, p]));
-    expect(byId.kimi.configured).toBe(true);
-    expect(byId.custom).toMatchObject({ configured: true, baseUrl: 'http://localhost:1234/v1', model: 'local', requiresKey: false });
-    expect(byId.openai).toMatchObject({ configured: false, defaultModel: 'gpt-4.1-mini', baseUrl: null });
+    expect(byId.kimi).toMatchObject({ configured: true, model: 'saved-model-id', apiKeyMasked: '••••••••1234' });
+    expect(byId.custom).toMatchObject({ configured: true, baseUrl: 'http://localhost:1234/v1', model: 'local', requiresKey: false, apiKeyMasked: null });
+    expect(byId.openai).toMatchObject({ configured: false, defaultModel: 'gpt-4.1-mini', baseUrl: null, apiKeyMasked: null });
     expect(byId.anthropic.defaultModel).toBe(env.SUMMARIZER_MODEL);
     expect(JSON.stringify(settings)).not.toContain('v1:');
     expect(JSON.stringify(settings)).not.toContain('apiKeyEnc');
+    expect(JSON.stringify(settings)).not.toContain('sk-kimi-private');
   });
 });

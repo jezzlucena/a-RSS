@@ -1,3 +1,4 @@
+import { BriefingsSettings } from '@/components/BriefingsSettings';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useAuthStore } from '@/stores/auth';
 import { useFeedStore } from '@/stores/feed';
@@ -21,6 +22,8 @@ export default function SettingsPage() {
   const themePreference = useThemeStore((s) => s.preference);
   const setThemePreference = useThemeStore((s) => s.setPreference);
   const changePassword = useAuthStore((s) => s.changePassword);
+  const reloadMe = useAuthStore((s) => s.reloadMe);
+  useEffect(() => { void reloadMe(); }, [reloadMe]);
 
   // Diagnostics is collapsed by default; the first page loads the first time it's opened.
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
@@ -179,6 +182,7 @@ export default function SettingsPage() {
       </section>
 
       <AIProviderSection />
+      <BriefingsSettings />
       <SpeechSection />
 
       <section className="mt-14 border-t-2 border-ink pt-8">
@@ -426,7 +430,7 @@ function AIProviderSection() {
       <h3 className="font-display mt-2 text-2xl font-semibold tracking-tight">Summaries</h3>
       <p className="mt-2 max-w-prose text-sm text-muted">
         Article summaries are generated with your own account at the provider you choose. Keys
-        are encrypted at rest and never shown back to you.
+        are encrypted at rest. Saved keys are shown masked, with only the last four characters visible.
       </p>
 
       <div className="mt-6 max-w-md">
@@ -475,6 +479,10 @@ function ProviderPanel({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+
+  // Saved fields can change without switching providers (save, clear, or account refresh).
+  useEffect(() => { setModel(p.model ?? ''); }, [p.model]);
+  useEffect(() => { setBaseUrl(p.baseUrl ?? ''); }, [p.baseUrl]);
 
   const key = apiKey.trim();
   const keyLooksValid = key.length === 0 || key.length >= 8;
@@ -537,6 +545,14 @@ function ProviderPanel({
       <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">
         <dt className="font-mono text-chip uppercase text-muted">Status</dt>
         <dd className="font-mono text-chip uppercase text-ink">{p.configured ? 'Configured' : 'Not set'}</dd>
+        <dt className="font-mono text-chip uppercase text-muted">Current model</dt>
+        <dd className="min-w-0 break-all font-mono">{p.model ?? p.defaultModel ?? 'Not set'}{!p.model && p.defaultModel && <span className="text-muted"> (default)</span>}</dd>
+        <dt className="font-mono text-chip uppercase text-muted">Saved API key</dt>
+        <dd className="font-mono">{p.apiKeyMasked ?? (p.configured && p.requiresKey ? 'Saved (hidden)' : 'Not set')}</dd>
+        {(p.baseUrl ?? p.defaultBaseUrl) && <>
+          <dt className="font-mono text-chip uppercase text-muted">Endpoint</dt>
+          <dd className="min-w-0 break-all font-mono">{p.baseUrl ?? p.defaultBaseUrl}</dd>
+        </>}
       </dl>
 
       <p className="mt-3 text-sm text-muted">
@@ -564,7 +580,7 @@ function ProviderPanel({
       <form onSubmit={handleSubmit} className="mt-5 space-y-5">
         <div>
           <label htmlFor="llm-api-key" className="font-mono text-chip uppercase text-muted">
-            {p.configured ? 'Replace key' : 'API key'}
+            {p.apiKeyMasked || (p.requiresKey && p.configured) ? 'Replace key' : 'API key'}
             {isCustom ? ' (optional)' : ''}
           </label>
           <input
@@ -572,7 +588,7 @@ function ProviderPanel({
             type="password"
             autoComplete="off"
             spellCheck={false}
-            placeholder={p.keyPlaceholder ?? 'API key'}
+            placeholder={p.apiKeyMasked ? 'Leave blank to keep the saved key' : p.keyPlaceholder ?? 'API key'}
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
             className="mt-2 w-full border-0 border-b border-rule bg-transparent py-2 font-mono text-sm tracking-tight focus:border-ink focus:outline-none"
@@ -688,6 +704,7 @@ function SpeechSection() {
             </select>
           </label>
           {provider === 'elevenlabs' && <>
+            <p className="text-sm text-muted">Saved API key: <span className="font-mono text-ink">{speech?.apiKeyMasked ?? (speech?.configured ? 'Saved (hidden)' : 'Not set')}</span></p>
             <label className="block text-sm">{speech?.configured ? 'Replace API key (optional)' : 'ElevenLabs API key'}
               <input type="password" autoComplete="new-password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} className="mt-1 block w-full border border-rule bg-paper p-2" />
             </label>

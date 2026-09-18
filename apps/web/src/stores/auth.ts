@@ -15,6 +15,7 @@ interface AuthState {
   status: 'unknown' | 'authenticated' | 'anonymous';
   me: MeResponse | null;
   hydrate: () => Promise<void>;
+  reloadMe: () => Promise<void>;
   signup: (email: string, password: string, displayName?: string) => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
   requestMagic: (email: string) => Promise<void>;
@@ -59,6 +60,8 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
     await fetchMeAndStore(set);
   },
+
+  reloadMe: async () => { await fetchMeAndStore(set); },
 
   signup: async (email, password, displayName) => {
     const tokens = await api<AuthTokensResponse>('/auth/signup', {

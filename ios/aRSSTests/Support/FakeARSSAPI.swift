@@ -29,6 +29,20 @@ final class FakeARSSAPI: ARSSAPI {
     var deleteCategoryError: APIError?
     var deleteCategoryCalls: [String] = []
 
+    // Briefings
+    var briefingCalls: [(Bool, String?)] = []
+    var briefingBucketCalls: [(BriefingsSection, String?)] = []
+    var briefingPageResult: Result<BriefingPage, APIError> = .success(BriefingPage(items: [], nextCursor: nil))
+    var briefingBucketItems: [BriefingArticle] = []
+    var briefingStatusResult: Result<BriefingStatus, APIError> = .success(BriefingStatus(
+        settings: BriefingSettings(enabled: true, active: true, configured: true, validation: "valid"),
+        unreadCount: 0, vagueCount: 0, promotionalCount: 0))
+    var briefingStatusCalls = 0
+    var briefingGenerateCalls = 0
+    var briefingTestCalls = 0
+    var briefingReadCalls: [(String, Bool)] = []
+    var briefingEnabledCalls: [Bool] = []
+
     // Feed
     var feedPages: [Result<FeedResponse, APIError>] = []
     var feedCalls: [FeedCall] = []
@@ -280,4 +294,29 @@ extension Make {
 /// Lets fire-and-forget `Task {}`s spawned by the stores run to completion.
 func settle() async {
     for _ in 0..<20 { await Task.yield() }
+}
+
+extension FakeARSSAPI {
+    func briefings(unreadOnly: Bool, cursor: String?) async throws -> BriefingPage {
+        briefingCalls.append((unreadOnly, cursor))
+        return try briefingPageResult.get()
+    }
+    func briefingArticles(bucket: BriefingsSection, cursor: String?) async throws -> BriefingArticlePage {
+        briefingBucketCalls.append((bucket, cursor))
+        return BriefingArticlePage(items: briefingBucketItems, nextCursor: nil)
+    }
+    func briefing(id: String) async throws -> Briefing {
+        guard let item = try briefingPageResult.get().items.first(where: { $0.id == id }) else { throw Make.serverError }
+        return item
+    }
+    func briefingStatus() async throws -> BriefingStatus { briefingStatusCalls += 1; return try briefingStatusResult.get() }
+    func generateBriefings() async throws -> BriefingGenerateResponse { briefingGenerateCalls += 1; return BriefingGenerateResponse(runId: "run-1") }
+    func testBriefingConnection() async throws -> BriefingGenerateResponse { briefingTestCalls += 1; return BriefingGenerateResponse(runId: "test-1") }
+    func setBriefingRead(id: String, isRead: Bool) async throws -> Bool { briefingReadCalls.append((id, isRead)); return isRead }
+    func updateBriefingSettings(enabled: Bool) async throws -> BriefingSettings {
+        briefingEnabledCalls.append(enabled)
+        var settings = try briefingStatusResult.get().settings
+        settings.enabled = enabled
+        return settings
+    }
 }
