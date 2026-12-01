@@ -16,6 +16,10 @@ services:
       retries: 5
     restart: unless-stopped
 
+  # Builds shared → api → web on every `up`, then runs the compiled API, which also
+  # serves the web build (WEB_DIST_DIR). No hot reload: after editing source, run
+  # `docker compose up -d --force-recreate dev` to rebuild. `exec` hands PID 1 to node so
+  # `docker stop` reaches the API's SIGTERM handler.
   dev:
     image: node:20-bookworm-slim
     container_name: arss-dev
@@ -27,12 +31,14 @@ services:
         corepack enable && \
         corepack prepare pnpm@9.15.0 --activate && \
         pnpm install --frozen-lockfile && \
-        pnpm -r --parallel run dev
+        pnpm -r run build && \
+        exec node apps/api/dist/index.js
     env_file:
       - ./.env
     environment:
       - MONGO_URL=mongodb://mongo:27020/arss
       - LADDER_URL=http://ladder:8190
+      - WEB_DIST_DIR=/app/apps/web/dist
     volumes:
       - .:/app
       # Container-owned node_modules (root + each workspace package), so the
@@ -43,9 +49,11 @@ services:
       - arss-dev-web-node-modules:/app/apps/web/node_modules
       - arss-dev-api-node-modules:/app/apps/api/node_modules
       - arss-dev-shared-node-modules:/app/packages/shared/node_modules
+    # One Express process answers both; 5088 stays so clients pointed at the API
+    # (ios/Local.xcconfig, CORS_ALLOWLIST) keep working.
     ports:
-      - "8088:5173"  # web (vite)
-      - "5088:4000"  # api (express)
+      - "8088:4000"  # web (served by the api)
+      - "5088:4000"  # api
     depends_on:
       mongo:
         condition: service_healthy

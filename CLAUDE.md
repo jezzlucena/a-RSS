@@ -36,16 +36,23 @@ Sub-components used by exactly one page live at the bottom of that page's file.
 
 ```bash
 docker compose up --build -d
-docker logs arss-dev -f         # both apps, prefixed "apps/api dev:" / "apps/web dev:"
+docker logs arss-dev -f                       # build output, then the API's pino log
+docker compose up -d --force-recreate dev      # after editing source: rebuild + restart
 ```
 
 The `dev` container (stock `node:20-bookworm-slim`) runs `pnpm install
---frozen-lockfile && pnpm -r --parallel run dev` on every `up`, so pulling new deps
-needs no separate install. Source is bind-mounted; edits hot-reload. Restart only for
-a new dependency or env var change. `--build` is a no-op today (no `build:` contexts)
-but pass it anyway.
+--frozen-lockfile && pnpm -r run build` on every `up`, then `exec node
+apps/api/dist/index.js` with `WEB_DIST_DIR=/app/apps/web/dist`, so the compiled API
+serves the Vite build as static files (`middleware/webClient.ts`: hashed `assets/` are
+immutable, every other HTML navigation gets `index.html`). Source is bind-mounted but
+**nothing hot-reloads**: re-create the container to pick up changes. `--build` is a
+no-op today (no `build:` contexts) but pass it anyway. The web build needs `VITE_*`
+vars at build time, so they come from `.env` like everything else. Hot-reloading dev
+servers are the non-Docker path below.
 
-- Web: http://localhost:8088 (Vite on 5173 inside) · API: http://localhost:5088, mounted at `/api/v1`
+- Web: http://localhost:8088 · API: http://localhost:5088, mounted at `/api/v1` (both are
+  the same Express process on 4000 inside; web and API are same-origin, so CORS only
+  matters for `pnpm dev`)
 - Mongo: localhost:27020 (non-standard port) · MinIO console: 9001 · Ladder: 8190 · FlareSolverr: 8191
 
 `node_modules` (root and each workspace) are named volumes, not bind mounts, so the
@@ -53,8 +60,9 @@ container's install always wins over a stale host copy. Bad dependency state:
 `docker compose down` then `up --build -d`. Add `-v` only to wipe Mongo/MinIO data —
 ask first on anyone else's stack.
 
-Without Docker: `pnpm install && pnpm dev` (scripts wrap `dotenv -e .env --`), but you
-must supply Mongo/MinIO/Ladder yourself. Prefer Docker.
+Without Docker: `pnpm install && pnpm dev` (scripts wrap `dotenv -e .env --`) runs
+`tsx watch` and Vite (5173, proxying `/api` to 4000) with hot reload, but you must
+supply Mongo/MinIO/Ladder yourself. Prefer Docker.
 
 ## Environment
 
@@ -79,8 +87,14 @@ labeled default), endpoint and `apiKeyMasked` hint. LLM and speech hints are pro
 the server with only the final four key characters visible; full keys and ciphertext never
 leave settings responses. Replacement-key inputs stay blank and never submit the hint.
 
-Compose overrides `MONGO_URL` and `LADDER_URL` to container hostnames. Note the code
-default for `LADDER_URL` is port 8080 while compose/.env.example use 8190 — trust `.env`.
+Compose overrides `MONGO_URL` and `LADDER_URL` to container hostnames and sets
+`WEB_DIST_DIR`. Note the code default for `LADDER_URL` is port 8080 while
+compose/.env.example use 8190 — trust `.env`. Keep `NODE_ENV=development` for the local
+stack: `production` marks the refresh cookie `secure`, which plain-http localhost drops.
+When `WEB_DIST_DIR` is set, helmet's Content-Security-Policy is disabled and
+Cross-Origin-Opener-Policy relaxed to `same-origin-allow-popups`, because the SPA's inline
+pre-paint script, Google Fonts and Google Sign-In would otherwise be blocked; the API-only
+deployment keeps helmet's defaults.
 
 ## Building, checking, testing
 

@@ -43,6 +43,9 @@ const envSchema = z.object({
   CORS_ALLOWLIST: z.string().default('http://localhost:5173'),
 
   WEB_BASE_URL: z.string().url().default('http://localhost:5173'),
+  /** Absolute path of the built web client (`apps/web/dist`). When set, the API also
+   *  serves the SPA from its port (see middleware/webClient.ts); docker-compose sets it. */
+  WEB_DIST_DIR: z.string().optional(),
   IOS_UNIVERSAL_LINK_HOST: z.string().default('a-rss.app'),
 });
 

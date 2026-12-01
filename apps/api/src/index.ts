@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { env } from './config/env.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { errorHandler, notFoundHandler } from './middleware/errors.js';
+import { buildWebClientRouter } from './middleware/webClient.js';
 import { initAgenda, shutdownAgenda } from './services/agendaService.js';
 import { runStartupMigrations } from './services/startupMigrations.js';
 import { logger } from './services/logger.js';
@@ -19,7 +20,18 @@ import routes from './routes/index.js';
 
 const app = express();
 
-app.use(helmet());
+// Helmet's defaults only matter for HTML, and the SPA's index.html carries an inline
+// pre-paint theme script, Google Fonts and the Google Sign-In script/popup, which the
+// default Content-Security-Policy and Cross-Origin-Opener-Policy would block. They are
+// relaxed only when this process also serves the web client (matching the Vite dev
+// server, which sends neither header); the API-only deployment keeps the defaults.
+app.use(
+  helmet(
+    env.WEB_DIST_DIR
+      ? { contentSecurityPolicy: false, crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' } }
+      : {},
+  ),
+);
 app.use(cors({
   origin: env.CORS_ALLOWLIST.split(',').map(s => s.trim()),
   credentials: true,
@@ -50,6 +62,11 @@ app.use(cookieParser());
 app.set('trust proxy', 1);
 
 app.use('/api/v1', routes);
+
+// Mounted after the API so `/api/v1` never falls through to the SPA shell.
+if (env.WEB_DIST_DIR) {
+  app.use(buildWebClientRouter(env.WEB_DIST_DIR));
+}
 
 app.use(notFoundHandler);
 app.use(errorHandler);
