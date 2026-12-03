@@ -11,6 +11,7 @@ import {
 } from '@a-rss/shared';
 import { getUserId } from '../middleware/auth.js';
 import { User } from '../models/user.js';
+import { initialProviderId } from '../services/llm/index.js';
 import { AuthToken } from '../models/authToken.js';
 import { hashPassword, verifyPassword } from '../services/passwords.js';
 import {
@@ -55,7 +56,7 @@ export const signup: RequestHandler = async (req, res) => {
   if (existing) throw new HttpError(409, 'email_taken', 'That email is already registered');
 
   const passwordHash = await hashPassword(password);
-  const user = await User.create({ email, passwordHash, displayName: displayName ?? null });
+  const user = await User.create({ email, passwordHash, displayName: displayName ?? null, llm: { provider: initialProviderId() } });
 
   const tokens = await issueTokens(user.id);
   setRefreshCookie(res, tokens.refreshToken, tokens.refreshExpiresAt);
@@ -110,7 +111,7 @@ export const magicRequestHandler: RequestHandler = async (req, res) => {
 
   // Find or create user — magic-link signup is allowed (passwordHash stays null).
   let user = await User.findOne({ email });
-  if (!user) user = await User.create({ email });
+  if (!user) user = await User.create({ email, llm: { provider: initialProviderId() } });
 
   const { token, hash } = generateOpaqueToken();
   const expiresAt = new Date(Date.now() + 15 * 60_000);
@@ -158,6 +159,7 @@ export const googleAuthHandler: RequestHandler = async (req, res) => {
         email: identity.email,
         googleSub: identity.sub,
         displayName: identity.name,
+        llm: { provider: initialProviderId() },
       });
     }
   }
@@ -221,6 +223,7 @@ export const appleAuthHandler: RequestHandler = async (req, res) => {
         email,
         appleSub: identity.sub,
         displayName: desiredDisplayName,
+        llm: { provider: initialProviderId() },
       });
     }
   } else if (!user.displayName && desiredDisplayName) {

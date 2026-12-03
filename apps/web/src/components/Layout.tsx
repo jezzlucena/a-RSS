@@ -3,8 +3,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { useAuthStore } from '@/stores/auth';
 import { useSourcesStore } from '@/stores/sources';
 import { useFeedStore } from '@/stores/feed';
-import { useThemeStore } from '@/stores/theme';
-import { startBriefingsPolling, useBriefingsStore } from '@/stores/briefings';
+import { nextThemePreference, useThemeStore, type ThemePreference } from '@/stores/theme';
 
 const topNavClass = ({ isActive }: { isActive: boolean }) =>
   `font-mono text-chip uppercase px-1 py-1 transition-colors ${
@@ -32,18 +31,6 @@ export function Layout({ children }: { children: ReactNode }) {
   const { categories, sources, unreadCounts, load } = useSourcesStore();
 
   const loadInitial = useFeedStore((s) => s.loadInitial);
-
-  const briefingUnread = useBriefingsStore((s) => s.status?.unreadCount ?? 0);
-  useEffect(() => {
-    const store = useBriefingsStore.getState();
-    store.reset();
-    if (!me?.id) return;
-    void store.load();
-    const polling = startBriefingsPolling();
-    const visible = () => { if (!document.hidden) void polling.refresh(); };
-    document.addEventListener('visibilitychange', visible);
-    return () => { polling.stop(); document.removeEventListener('visibilitychange', visible); };
-  }, [me?.id]);
 
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -91,10 +78,6 @@ export function Layout({ children }: { children: ReactNode }) {
           <UnreadBadge count={unreadCounts.all} />
         </NavLink>
       </nav>
-
-      <NavLink to="/briefings" className={sideNavClass}>
-        <span className="min-w-0 flex-1 truncate">Briefings</span><UnreadBadge count={briefingUnread} />
-      </NavLink>
 
       {/* Title links to the Categories management page; kept visible even when empty. */}
       <NavLink to="/categories" className={sectionLinkClass}>
@@ -168,7 +151,6 @@ export function Layout({ children }: { children: ReactNode }) {
               moves into the retractable sidebar (see the mobile panel). */}
           <nav className="hidden flex-1 items-center gap-6 overflow-x-auto lg:flex">
             <NavLink to="/feed/all" className={topNavClass}>Feed</NavLink>
-            <NavLink to="/briefings" className={topNavClass}>Briefings</NavLink>
             <NavLink to="/sources" className={topNavClass}>Sources</NavLink>
             <NavLink to="/categories" className={topNavClass}>Categories</NavLink>
             <NavLink to="/settings" className={topNavClass}>Settings</NavLink>
@@ -276,20 +258,31 @@ function UnreadBadge({ count }: { count: number }) {
   );
 }
 
-// Cycles between explicit light/dark (System is reachable from Settings). The sun and
-// moon are stacked and cross-fade with a rotate/scale so the swap feels like a morph.
+const THEME_LABELS: Record<ThemePreference, string> = {
+  light: 'Light',
+  dark: 'Dark',
+  system: 'System (auto)',
+};
+
+// Cycles Light, Dark, System (same order as the iOS appearance button). The glyph is
+// always the theme in effect: the sun and moon are stacked and cross-fade with a
+// rotate/scale so the swap feels like a morph. System adds an "A" (auto) over the
+// corner of whichever one the OS currently resolves to.
 function ThemeToggle() {
+  const preference = useThemeStore((s) => s.preference);
   const resolved = useThemeStore((s) => s.resolved);
-  const toggle = useThemeStore((s) => s.toggle);
+  const cycle = useThemeStore((s) => s.cycle);
   const isDark = resolved === 'dark';
+  const isSystem = preference === 'system';
+  const label = `Theme: ${THEME_LABELS[preference]}. Switch to ${THEME_LABELS[nextThemePreference(preference)]}`;
 
   return (
     <button
       type="button"
-      onClick={toggle}
-      aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-      title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-      className="ml-auto flex h-9 w-9 flex-none items-center justify-center border border-ink text-ink transition-colors hover:bg-ink hover:text-paper"
+      onClick={cycle}
+      aria-label={label}
+      title={label}
+      className="group ml-auto flex h-9 w-9 flex-none items-center justify-center border border-ink text-ink transition-colors hover:bg-ink hover:text-paper"
     >
       <span className="relative block h-5 w-5">
         {/* Sun — visible in light mode */}
@@ -318,6 +311,16 @@ function ThemeToggle() {
         >
           <path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z" />
         </svg>
+        {/* "A" for auto. Its background is the button's own (paper, ink on hover), so it
+            cuts a notch out of the glyph instead of tangling with its strokes. */}
+        <span
+          aria-hidden
+          className={`absolute -bottom-1 -right-1 bg-paper px-px font-mono text-[10px] font-bold leading-none transition-all duration-150 group-hover:bg-ink ${
+            isSystem ? 'scale-100 opacity-100' : 'scale-0 opacity-0'
+          }`}
+        >
+          A
+        </span>
       </span>
     </button>
   );

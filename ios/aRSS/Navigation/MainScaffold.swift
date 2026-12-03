@@ -12,8 +12,6 @@ struct MainScaffold: View {
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
-    @Environment(AuthStore.self) private var auth
-    @Environment(BriefingsStore.self) private var briefings
     @Environment(SourcesStore.self) private var sources
     @Environment(FeedStore.self) private var feed
     @Environment(AppNavigation.self) private var navigation
@@ -43,7 +41,6 @@ struct MainScaffold: View {
         }
         .environment(\.layoutMode, layoutMode)
         .task { await sources.load() }
-        .task(id: auth.me?.id) { briefings.reset(); await briefings.load(); await briefings.monitor() }
     }
 
     // MARK: Layouts
@@ -72,9 +69,6 @@ struct MainScaffold: View {
         return TabView(selection: $navigation.tab) {
             Tab("Feed", systemImage: "newspaper", value: CompactTab.feed) {
                 NavigationStack { FeedView() }
-            }
-            Tab("Briefings", systemImage: "text.bubble", value: CompactTab.briefings) {
-                NavigationStack { BriefingsView() }
             }
             Tab("Sources", systemImage: "antenna.radiowaves.left.and.right", value: CompactTab.sources) {
                 NavigationStack { SourcesView() }
@@ -132,7 +126,6 @@ struct MainScaffold: View {
     @ViewBuilder
     private func destination(_ route: Route) -> some View {
         switch route {
-        case .briefings: BriefingsView()
         case .sources: SourcesView()
         case .categories: CategoriesView()
         case .settings: SettingsView()

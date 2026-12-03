@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { llmSettings } from './llm.js';
 import { speechSettings } from './speech.js';
-import { briefingSettings } from './briefings.js';
 
 export const emailSchema = z.string().email().toLowerCase().trim();
 
@@ -59,7 +58,6 @@ export const meResponse = z.object({
   /** The account's summarization provider and per-provider configuration state. */
   llm: llmSettings,
   speech: speechSettings,
-  briefings: briefingSettings,
 });
 export type MeResponse = z.infer<typeof meResponse>;
 

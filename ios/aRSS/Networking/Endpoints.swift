@@ -57,6 +57,12 @@ nonisolated enum Endpoints {
     static func setEntryRead(id: String, read: Bool) throws -> APIRequest { try .post("/entries/\(id)/read", body: SetEntryReadRequest(read: read)) }
     static func retryEntry(id: String) -> APIRequest { .post("/entries/\(id)/retry") }
     static func summarize(id: String) -> APIRequest { .post("/entries/\(id)/summarize") }
+    /// The same route, asking for the model's text as it streams (see `SummarizeStreamEvent`).
+    static func summarizeStream(id: String) -> APIRequest {
+        var request = APIRequest.post("/entries/\(id)/summarize")
+        request.accept = "text/event-stream"
+        return request
+    }
     /// Stores a client-produced summary; the server keeps an existing one instead (idempotent).
     static func uploadSummary(id: String, _ body: ClientSummaryRequest) throws -> APIRequest { try .put("/entries/\(id)/summary", body: body) }
 

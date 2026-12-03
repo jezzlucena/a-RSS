@@ -29,20 +29,6 @@ final class FakeARSSAPI: ARSSAPI {
     var deleteCategoryError: APIError?
     var deleteCategoryCalls: [String] = []
 
-    // Briefings
-    var briefingCalls: [(Bool, String?)] = []
-    var briefingBucketCalls: [(BriefingsSection, String?)] = []
-    var briefingPageResult: Result<BriefingPage, APIError> = .success(BriefingPage(items: [], nextCursor: nil))
-    var briefingBucketItems: [BriefingArticle] = []
-    var briefingStatusResult: Result<BriefingStatus, APIError> = .success(BriefingStatus(
-        settings: BriefingSettings(enabled: true, active: true, configured: true, validation: "valid"),
-        unreadCount: 0, vagueCount: 0, promotionalCount: 0))
-    var briefingStatusCalls = 0
-    var briefingGenerateCalls = 0
-    var briefingTestCalls = 0
-    var briefingReadCalls: [(String, Bool)] = []
-    var briefingEnabledCalls: [Bool] = []
-
     // Feed
     var feedPages: [Result<FeedResponse, APIError>] = []
     var feedCalls: [FeedCall] = []
@@ -59,6 +45,9 @@ final class FakeARSSAPI: ARSSAPI {
     var dismissCalls: [String] = []
     var summarizeResults: [String: Result<SummarizeResponse, APIError>] = [:]
     var summarizeCalls: [String] = []
+    /// Scripted stream per entry; absent, the stream replays `summarizeResults` as one event.
+    var summarizeStreamEvents: [String: [Result<SummarizeStreamEvent, APIError>]] = [:]
+    var summarizeStreamCalls: [String] = []
     var uploadSummaryCalls: [(id: String, request: ClientSummaryRequest)] = []
     /// nil echoes the uploaded summary back as `.summarized` (what the server does).
     var uploadSummaryResult: Result<SummarizeResponse, APIError>?
@@ -143,6 +132,27 @@ final class FakeARSSAPI: ARSSAPI {
         summarizeCalls.append(id)
         guard let result = summarizeResults[id] else { throw APIError.http(status: 409, code: "not_ready", message: "Not ready", retryable: true) }
         return try result.get()
+    }
+
+    @MainActor func summarizeStream(id: String) async throws -> AsyncThrowingStream<SummarizeStreamEvent, any Error> {
+        summarizeStreamCalls.append(id)
+        let scripted: [Result<SummarizeStreamEvent, APIError>]
+        if let events = summarizeStreamEvents[id] {
+            scripted = events
+        } else if let result = summarizeResults[id] {
+            scripted = [result.map { .summary($0) }]
+        } else {
+            scripted = [.failure(.http(status: 409, code: "not_ready", message: "Not ready", retryable: true))]
+        }
+        return AsyncThrowingStream { continuation in
+            for step in scripted {
+                switch step {
+                case .success(let event): continuation.yield(event)
+                case .failure(let error): continuation.finish(throwing: error); return
+                }
+            }
+            continuation.finish()
+        }
     }
 
     @MainActor func uploadSummary(id: String, _ request: ClientSummaryRequest) async throws -> SummarizeResponse {
@@ -294,29 +304,4 @@ extension Make {
 /// Lets fire-and-forget `Task {}`s spawned by the stores run to completion.
 func settle() async {
     for _ in 0..<20 { await Task.yield() }
-}
-
-extension FakeARSSAPI {
-    func briefings(unreadOnly: Bool, cursor: String?) async throws -> BriefingPage {
-        briefingCalls.append((unreadOnly, cursor))
-        return try briefingPageResult.get()
-    }
-    func briefingArticles(bucket: BriefingsSection, cursor: String?) async throws -> BriefingArticlePage {
-        briefingBucketCalls.append((bucket, cursor))
-        return BriefingArticlePage(items: briefingBucketItems, nextCursor: nil)
-    }
-    func briefing(id: String) async throws -> Briefing {
-        guard let item = try briefingPageResult.get().items.first(where: { $0.id == id }) else { throw Make.serverError }
-        return item
-    }
-    func briefingStatus() async throws -> BriefingStatus { briefingStatusCalls += 1; return try briefingStatusResult.get() }
-    func generateBriefings() async throws -> BriefingGenerateResponse { briefingGenerateCalls += 1; return BriefingGenerateResponse(runId: "run-1") }
-    func testBriefingConnection() async throws -> BriefingGenerateResponse { briefingTestCalls += 1; return BriefingGenerateResponse(runId: "test-1") }
-    func setBriefingRead(id: String, isRead: Bool) async throws -> Bool { briefingReadCalls.append((id, isRead)); return isRead }
-    func updateBriefingSettings(enabled: Bool) async throws -> BriefingSettings {
-        briefingEnabledCalls.append(enabled)
-        var settings = try briefingStatusResult.get().settings
-        settings.enabled = enabled
-        return settings
-    }
 }

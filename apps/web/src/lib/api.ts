@@ -45,7 +45,7 @@ export interface ApiError extends Error {
   retryable: boolean;
 }
 
-function makeApiError(status: number, body: unknown, path: string, method: string): ApiError {
+export function makeApiError(status: number, body: unknown, path: string, method: string): ApiError {
   let code = (body as { error?: string })?.error;
   let message = (body as { message?: string })?.message ?? code ?? `HTTP ${status}`;
   // A generic route 404 is a deployment/configuration issue, not vendor validation.
@@ -102,6 +102,11 @@ async function request(path: string, opts: ApiOptions = {}): Promise<Response> {
     throw makeApiError(res.status, body, path, (opts.method ?? 'GET').toUpperCase());
   }
   return res;
+}
+
+/** The authenticated `Response` itself, for callers that read a body incrementally (see lib/summaryStream.ts). */
+export function apiRaw(path: string, opts: ApiOptions = {}): Promise<Response> {
+  return request(path, opts);
 }
 
 export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Promise<T> {

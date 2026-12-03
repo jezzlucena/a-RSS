@@ -100,7 +100,7 @@ private final class QueueSummarizer: Summarizing {
     var calls: [String] = []
     var error: APIError?
     var progressLabel: String { "Summarizing" }
-    func summarize(id: String) async throws -> SummarizeResponse {
+    func summarize(id: String, onPartial: ((String) -> Void)?) async throws -> SummarizeResponse {
         calls.append(id)
         if let error { throw error }
         return SummarizeResponse(summary: Make.summary, processingState: .summarized)

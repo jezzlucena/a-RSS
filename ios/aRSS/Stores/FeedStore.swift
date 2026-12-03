@@ -43,6 +43,10 @@ final class FeedStore {
     // Card state (web: EntryCard local state + page-level `expandedId`).
     private(set) var expandedID: String?
     private(set) var summarizing: Set<String> = []
+    /// Model text streamed so far for a card being summarized; cleared when the stored summary
+    /// lands or the attempt fails. The web keeps this in the card's own state; here the store
+    /// already owns the card's summarizing state, so it lives beside it.
+    private(set) var partialSummaries: [String: String] = [:]
     private(set) var summaryFailures: [String: SummaryFailure] = [:]
     private(set) var fallbackBodies: [String: String] = [:]
     private(set) var loadingFallback: Set<String> = []
@@ -349,9 +353,16 @@ final class FeedStore {
         guard let entry = entry(id: id), entry.summary == nil, !summarizing.contains(id) else { return }
         summarizing.insert(id)
         summaryFailures[id] = nil
-        defer { summarizing.remove(id) }
+        partialSummaries[id] = nil
+        defer {
+            summarizing.remove(id)
+            partialSummaries[id] = nil
+        }
         do {
-            let response = try await summarizer.summarize(id: id)
+            let response = try await summarizer.summarize(id: id) { [weak self] text in
+                guard let self, self.summarizing.contains(id) else { return }
+                self.partialSummaries[id] = text.isEmpty ? nil : text
+            }
             applySummary(id: id, response: response)
         } catch {
             auth.noteError(error)

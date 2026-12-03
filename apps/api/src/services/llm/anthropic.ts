@@ -1,19 +1,30 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { SYSTEM_PROMPT, buildUserMessage, parseSummaryOutput, SummaryParseError } from './prompt.js';
-import { SummarizeError, type LlmAdapter, type ResolvedProvider, type SummarizeInput, type SummarizeResult } from './types.js';
+import { SummarizeError, type DeltaHandler, type LlmAdapter, type ResolvedProvider, type SummarizeInput, type SummarizeResult } from './types.js';
 
 // The system prompt is sent as a cacheable block and the article in the user turn, so the
 // long, stable prefix hits Anthropic prompt caching on every entry. Don't reorder this.
-async function callOnce(input: SummarizeInput): Promise<SummarizeResult> {
+async function callOnce(input: SummarizeInput, onDelta?: DeltaHandler): Promise<SummarizeResult> {
   const client = new Anthropic({ apiKey: input.provider.apiKey ?? undefined });
-  const response = await client.messages.create({
+  const params = {
     model: input.provider.model,
     max_tokens: 600,
     system: [
-      { type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } },
+      { type: 'text' as const, text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' as const } },
     ],
-    messages: [{ role: 'user', content: buildUserMessage(input) }],
-  });
+    messages: [{ role: 'user' as const, content: buildUserMessage(input) }],
+  };
+
+  let response: Anthropic.Message;
+  if (onDelta) {
+    // The SDK reassembles the final message from the same events it hands to `text`, so the
+    // parsed result is exactly what the client watched arrive.
+    const stream = client.messages.stream(params);
+    stream.on('text', onDelta);
+    response = await stream.finalMessage();
+  } else {
+    response = await client.messages.create(params);
+  }
 
   const textBlock = response.content.find((b) => b.type === 'text');
   if (!textBlock || textBlock.type !== 'text') {

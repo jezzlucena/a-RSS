@@ -208,10 +208,10 @@ struct FeedStoreTests {
         await store.loadInitial()
 
         await store.summarize("done")
-        #expect(api.summarizeCalls.isEmpty, "an existing summary is never re-requested")
+        #expect(api.summarizeStreamCalls.isEmpty, "an existing summary is never re-requested")
 
         await store.summarize("todo")
-        #expect(api.summarizeCalls == ["todo"])
+        #expect(api.summarizeStreamCalls == ["todo"])
         #expect(store.summaryFailures["todo"] == .init(message: "Slow down", retryable: true, code: "rate_limited"))
 
         api.summarizeResults["todo"] = .success(SummarizeResponse(summary: Make.summary, processingState: .summarized))
@@ -232,7 +232,7 @@ struct FeedStoreTests {
         #expect(store.expandedID == "a")
         #expect(store.scrollRequest?.target == .entry("a"))
         await settle()
-        #expect(api.summarizeCalls == ["a"])
+        #expect(api.summarizeStreamCalls == ["a"])
 
         store.collapse()
         await settle()

@@ -37,8 +37,6 @@ vi.mock('../src/jobs/pollSource.js', () => ({ pollSource: mocks.pollSource }));
 vi.mock('../src/jobs/processEntry.js', () => ({ processEntry: mocks.processEntry }));
 vi.mock('../src/services/logger.js', () => ({ logger: { info: vi.fn(), warn: vi.fn() } }));
 
-vi.mock('../src/services/briefings/scheduler.js', () => ({ initBriefingScheduler: vi.fn(), detachBriefingScheduler: vi.fn() }));
-
 import { initAgenda, shutdownAgenda, pollNow, unschedulePoll } from '../src/services/agendaService.js';
 
 function runJob(name: string, data = {}) {

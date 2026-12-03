@@ -8,6 +8,8 @@ final class EntryDetailModel {
     private(set) var entry: EntryDetail?
     private(set) var loading = false
     private(set) var summarizing = false
+    /// Model text streamed so far while `summarizing`; the stored summary replaces it.
+    private(set) var partialSummary: String?
     private(set) var togglingRead = false
     private(set) var error: String?
 
@@ -37,9 +39,15 @@ final class EntryDetailModel {
             entry = detail
             if detail.summary == nil, detail.processingState == .fetched {
                 summarizing = true
-                defer { summarizing = false }
+                partialSummary = nil
+                defer {
+                    summarizing = false
+                    partialSummary = nil
+                }
                 // Web swallows summarize failures here; the article body still renders.
-                if let response = try? await summarizer.summarize(id: id) {
+                if let response = try? await summarizer.summarize(id: id, onPartial: { [weak self] text in
+                    self?.partialSummary = text.isEmpty ? nil : text
+                }) {
                     entry?.summary = response.summary
                     entry?.processingState = response.processingState
                     feed.applySummary(id: id, response: response)
@@ -78,6 +86,21 @@ struct EntryDetailView: View {
     @Environment(\.usesSplitLayout) private var usesSplitLayout
     @Environment(\.dismiss) private var dismiss
     @State private var model: EntryDetailModel?
+    @State private var typewriter = SummaryTypewriter()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The streamed text so far, split into intro and bullets (see `EntryExpandedBody`).
+    private var streamedSummary: PartialSummary? {
+        guard let model, model.summarizing, model.entry?.summary == nil, let text = model.partialSummary else { return nil }
+        return PartialSummary(text: text)
+    }
+    private var fullSummary: PartialSummary? {
+        model?.entry?.summary.map { PartialSummary(intro: $0.intro, bullets: $0.bullets) } ?? streamedSummary
+    }
+    /// Total, streaming and Reduce Motion: everything the typewriter reacts to.
+    private var typewriterInput: [Int] {
+        [fullSummary?.length ?? 0, streamedSummary == nil ? 0 : 1, reduceMotion ? 1 : 0]
+    }
 
     var body: some View {
         Group {
@@ -97,6 +120,9 @@ struct EntryDetailView: View {
                 )
             }
             await model?.load()
+        }
+        .onChange(of: typewriterInput, initial: true) { _, input in
+            typewriter.update(total: input[0], streaming: input[1] == 1, reduceMotion: input[2] == 1)
         }
     }
 
@@ -151,20 +177,22 @@ struct EntryDetailView: View {
                         .overlay(Rectangle().stroke(Color.rule, lineWidth: 1))
                 }
 
-                if model.summarizing, entry.summary == nil {
+                let partial = streamedSummary
+                let shown = fullSummary.map { typewriter.shown($0, streaming: partial != nil, reduceMotion: reduceMotion) }
+                if model.summarizing, entry.summary == nil, partial == nil {
                     HStack(spacing: 8) {
                         ProgressView().tint(.vermilion).controlSize(.small)
                         KickerText(environment.summarizer.progressLabel)
                     }
                 }
 
-                if let summary = entry.summary {
-                    if let intro = summary.intro, !intro.isEmpty {
-                        Text(intro).font(.introSerif).foregroundStyle(Color.ink).textSelection(.enabled)
-                    }
+                if let intro = shown?.intro, !intro.isEmpty {
+                    Text(intro).font(.introSerif).foregroundStyle(Color.ink).textSelection(.enabled)
+                }
+                if let bullets = shown?.bullets, !bullets.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         KickerText("Three bullets")
-                        ForEach(Array(summary.bullets.enumerated()), id: \.offset) { _, bullet in
+                        ForEach(Array(bullets.enumerated()), id: \.offset) { _, bullet in
                             HStack(alignment: .firstTextBaseline, spacing: 10) {
                                 Text("—").foregroundStyle(Color.vermilion)
                                 Text(bullet).textSelection(.enabled)
@@ -173,15 +201,21 @@ struct EntryDetailView: View {
                             .foregroundStyle(Color.ink)
                         }
                     }
+                    .accessibilityAddTraits(typewriter.isTyping ? .updatesFrequently : [])
                 }
 
                 if let text = entry.articleText?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         KickerText("Full article")
-                        Text(text)
-                            .font(.bodySerif)
-                            .foregroundStyle(Color.ink)
-                            .textSelection(.enabled)
+                        // Formatted blocks when the API has them, else the plain text.
+                        if let blocks = entry.articleBlocks, !blocks.isEmpty {
+                            ArticleBodyView(blocks: blocks)
+                        } else {
+                            Text(text)
+                                .font(.bodySerif)
+                                .foregroundStyle(Color.ink)
+                                .textSelection(.enabled)
+                        }
                     }
                 } else {
                     Text("The article body wasn't extracted. Open the original source below.")

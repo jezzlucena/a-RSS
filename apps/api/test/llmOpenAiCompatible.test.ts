@@ -9,7 +9,7 @@ const provider: ResolvedProvider = {
 const input: SummarizeInput = {
   title: 'T', byline: null, publishedAt: new Date('2026-09-06T00:00:00Z'), articleText: 'Body '.repeat(50), provider,
 };
-const goodBody = { choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: '{"intro":"I.","bullets":["a","b","c"]}' } }] };
+const goodBody = { choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'I.\na\nb\nc' } }] };
 
 type Call = { url: string; init: RequestInit };
 function fakeFetch(...responses: Array<Response | Error>) {
@@ -23,6 +23,18 @@ function fakeFetch(...responses: Array<Response | Error>) {
   return { impl, calls };
 }
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const chunk = (content: string | null, finish: string | null = null) =>
+  `data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: finish }] })}\n\n`;
+function sse(...frames: string[]): Response {
+  const encoder = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const frame of frames) controller.enqueue(encoder.encode(frame));
+      controller.close();
+    },
+  });
+  return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+}
 const parsedBody = (call: Call) => JSON.parse(call.init.body as string) as Record<string, unknown>;
 
 describe('openai-compatible adapter request', () => {
@@ -64,8 +76,8 @@ describe('openai-compatible adapter request', () => {
 });
 
 describe('openai-compatible adapter response parsing', () => {
-  it('accepts content as an array of text parts and fenced JSON', async () => {
-    const parts = { choices: [{ message: { content: [{ type: 'text', text: '```json\n{"intro":"I.","bullets":["a","b","c"]}\n```' }] } }] };
+  it('accepts content as an array of text parts and fenced lines', async () => {
+    const parts = { choices: [{ message: { content: [{ type: 'text', text: '```text\nI.\na\nb\nc\n```' }] } }] };
     const { impl } = fakeFetch(json(200, parts));
     expect((await createOpenAiCompatibleAdapter(impl).callOnce(input)).intro).toBe('I.');
   });
@@ -73,10 +85,45 @@ describe('openai-compatible adapter response parsing', () => {
   it('treats missing choices, empty content and length cut-offs as invalid_response', async () => {
     const adapter = createOpenAiCompatibleAdapter(fakeFetch(json(200, {})).impl);
     await expect(adapter.callOnce(input)).rejects.toMatchObject({ name: 'Error' });
-    for (const body of [{ choices: [{ message: { content: '' } }] }, { choices: [{ finish_reason: 'length', message: { content: '{"intro"' } }] }]) {
+    for (const body of [{ choices: [{ message: { content: '' } }] }, { choices: [{ finish_reason: 'length', message: { content: 'I.\na' } }] }]) {
       const a = createOpenAiCompatibleAdapter(fakeFetch(json(200, body)).impl);
       const err = await a.callOnce(input).catch((e) => e);
       expect(a.classifyError(err, provider)).toMatchObject({ code: 'invalid_response', retryable: true });
+    }
+  });
+});
+
+describe('openai-compatible streaming', () => {
+  it('sets stream:true, hands over each delta in order and parses the assembled text', async () => {
+    const { impl, calls } = fakeFetch(sse(
+      ': ping\n\n' + chunk('I.\n'), chunk('a\nb'), 'data: ' + JSON.stringify({ usage: { total_tokens: 9 } }) + '\n\n',
+      chunk('\nc').slice(0, 20), chunk('\nc').slice(20), chunk(null, 'stop'), 'data: [DONE]\n\n',
+    ));
+    const deltas: string[] = [];
+    const result = await createOpenAiCompatibleAdapter(impl).callOnce(input, (t) => deltas.push(t));
+    expect(parsedBody(calls[0]).stream).toBe(true);
+    expect(deltas).toEqual(['I.\n', 'a\nb', '\nc']);
+    expect(result).toEqual({ intro: 'I.', bullets: ['a', 'b', 'c'], model: 'gpt-4.1-mini' });
+  });
+
+  it('does not ask for a stream without a delta handler', async () => {
+    const { impl, calls } = fakeFetch(json(200, goodBody));
+    await createOpenAiCompatibleAdapter(impl).callOnce(input);
+    expect(parsedBody(calls[0])).not.toHaveProperty('stream');
+  });
+
+  it('accepts a plain JSON answer from a server that ignores stream:true', async () => {
+    const deltas: string[] = [];
+    const result = await createOpenAiCompatibleAdapter(fakeFetch(json(200, goodBody)).impl).callOnce(input, (t) => deltas.push(t));
+    expect(result.intro).toBe('I.');
+    expect(deltas).toEqual([]);
+  });
+
+  it('treats a streamed length cut-off and bad chunks as invalid_response', async () => {
+    for (const response of [sse(chunk('I.\na'), chunk(null, 'length')), sse('data: not json\n\n')]) {
+      const adapter = createOpenAiCompatibleAdapter(fakeFetch(response).impl);
+      const err = await adapter.callOnce(input, () => {}).catch((e) => e);
+      expect(adapter.classifyError(err, provider)).toMatchObject({ code: 'invalid_response', retryable: true });
     }
   });
 });
@@ -110,16 +157,44 @@ describe('openai-compatible error classification', () => {
 
   it('retries once on 5xx and not on 4xx through summarize()', async () => {
     const flaky = fakeFetch(json(500, {}), json(200, goodBody));
-    expect((await summarize(input, createOpenAiCompatibleAdapter(flaky.impl))).intro).toBe('I.');
+    expect((await summarize(input, { adapter: createOpenAiCompatibleAdapter(flaky.impl) })).intro).toBe('I.');
     expect(flaky.calls).toHaveLength(2);
 
     const unauthorized = fakeFetch(json(401, {}));
-    await expect(summarize(input, createOpenAiCompatibleAdapter(unauthorized.impl))).rejects.toBeInstanceOf(SummarizeError);
+    await expect(summarize(input, { adapter: createOpenAiCompatibleAdapter(unauthorized.impl) })).rejects.toBeInstanceOf(SummarizeError);
     expect(unauthorized.calls).toHaveLength(1);
 
     const exhausted = fakeFetch(json(502, {}), json(502, {}));
-    const err = await summarize(input, createOpenAiCompatibleAdapter(exhausted.impl)).catch((e) => e);
+    const err = await summarize(input, { adapter: createOpenAiCompatibleAdapter(exhausted.impl) }).catch((e) => e);
     expect(err).toMatchObject({ code: 'model_overloaded', retryable: true });
     expect(exhausted.calls).toHaveLength(2);
+  });
+
+  it('keeps the vendor failure as the cause, reading Gemini\'s array-wrapped error body', async () => {
+    const overloaded = [{ error: { code: 503, message: 'This model is currently experiencing high demand.', status: 'UNAVAILABLE' } }];
+    const err = await summarize(input, { adapter: createOpenAiCompatibleAdapter(fakeFetch(json(503, overloaded), json(503, overloaded)).impl) }).catch((e) => e);
+    expect(err).toBeInstanceOf(SummarizeError);
+    expect(err.cause).toBeInstanceOf(UpstreamHttpError);
+    expect((err.cause as Error).message).toBe('upstream responded 503: This model is currently experiencing high demand.');
+
+    const badKey = [{ error: { code: 400, message: 'API key not valid. Please pass a valid API key.', status: 'INVALID_ARGUMENT' } }];
+    const rejected = await summarize(input, { adapter: createOpenAiCompatibleAdapter(fakeFetch(json(400, badKey)).impl) }).catch((e) => e);
+    expect(rejected).toMatchObject({ code: 'invalid_api_key', retryable: false });
+  });
+
+  it('announces a reset only when streamed text precedes the retry', async () => {
+    const events: string[] = [];
+    const hooks = { onDelta: (t: string) => events.push(`+${t}`), onReset: () => events.push('reset') };
+
+    // A two-line answer streams, fails to parse, and the retry streams a good one.
+    const shortThenGood = fakeFetch(sse(chunk('I.\na')), sse(chunk('I.\na\nb\nc')));
+    expect((await summarize(input, { ...hooks, adapter: createOpenAiCompatibleAdapter(shortThenGood.impl) })).bullets).toEqual(['a', 'b', 'c']);
+    expect(events).toEqual(['+I.\na', 'reset', '+I.\na\nb\nc']);
+
+    // A 5xx before any text: retry, but nothing to reset.
+    events.length = 0;
+    const flaky = fakeFetch(json(503, {}), sse(chunk('I.\na\nb\nc')));
+    await summarize(input, { ...hooks, adapter: createOpenAiCompatibleAdapter(flaky.impl) });
+    expect(events).toEqual(['+I.\na\nb\nc']);
   });
 });

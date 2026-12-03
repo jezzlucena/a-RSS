@@ -13,7 +13,6 @@ struct aRSSApp: App {
                 .environment(environment.toasts)
                 .environment(environment.sources)
                 .environment(environment.feed)
-                .environment(environment.briefings)
                 .environment(environment.summarizer)
                 .environment(environment.summarizationPreferences)
                 .environment(environment.navigation)

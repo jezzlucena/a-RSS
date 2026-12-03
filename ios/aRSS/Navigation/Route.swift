@@ -3,14 +3,13 @@ import Foundation
 /// Destinations pushed onto the regular-width detail stack (the web's /sources, /categories,
 /// /settings pages). On compact width these are tabs instead.
 enum Route: Hashable {
-    case briefings
     case sources
     case categories
     case settings
 }
 
 enum CompactTab: Hashable {
-    case feed, briefings, sources, categories, settings
+    case feed, sources, categories, settings
 }
 
 /// Navigation state shared between the scaffold, the sidebar and the feed toolbar, so a row in
@@ -23,7 +22,6 @@ final class AppNavigation {
     func open(_ route: Route, compact: Bool) {
         if compact {
             tab = switch route {
-            case .briefings: .briefings
             case .sources: .sources
             case .categories: .categories
             case .settings: .settings

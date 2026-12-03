@@ -36,9 +36,13 @@ export interface SummarizeResult {
   model: string;
 }
 
+/** Receives each piece of model text as it arrives, in order. */
+export type DeltaHandler = (text: string) => void;
+
 /** One vendor transport. `summarize()` owns the retry policy and only asks these three things. */
 export interface LlmAdapter {
-  callOnce(input: SummarizeInput): Promise<SummarizeResult>;
+  /** With `onDelta`, the request is streamed and every text chunk is handed over before the whole answer is parsed. */
+  callOnce(input: SummarizeInput, onDelta?: DeltaHandler): Promise<SummarizeResult>;
   /** Upstream failures worth one more attempt (5xx). Parse failures are handled centrally. */
   shouldRetryOnce(err: unknown): boolean;
   classifyError(err: unknown, provider: ResolvedProvider): SummarizeError;

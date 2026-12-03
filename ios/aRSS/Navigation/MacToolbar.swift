@@ -51,9 +51,9 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
     /// State the theme and Fetch items were last built for; a change rebuilds the item so it
     /// stays a native bar button (toolbar text color, dimmed when the window is inactive).
     private var themeBuiltPreference: ThemePreference?
+    private var themeBuiltDark: Bool?
+    private var appearanceRegistration: (any UITraitChangeRegistration)?
     private var fetchBuiltBusy: Bool?
-    private var builtBriefings = false
-    private var showingBriefings: Bool { environment.navigation.detailPath.last == .briefings }
     private var alive = true
 
     /// Below this sidebar width the full wordmark plus theme and Settings won't fit on one row,
@@ -68,6 +68,11 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
         toolbar.allowsUserCustomization = false
+        // The System glyph shows the sun or the moon the OS is on, so a change of the system
+        // appearance has to rebuild the theme item just as a change of preference does.
+        appearanceRegistration = scene.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { [weak self] (_: UIWindowScene, _: UITraitCollection) in
+            self?.renderTheme()
+        }
     }
 
     // MARK: NSToolbarDelegate
@@ -104,7 +109,8 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
         case ID.theme:
             let preference = environment.theme.preference
             themeBuiltPreference = preference
-            let image = ThemeModeGlyph.uiImage(for: preference, scale: scene.screen.scale)
+            themeBuiltDark = systemIsDark
+            let image = ThemeModeGlyph.uiImage(for: preference, dark: systemIsDark)
             let button = UIBarButtonItem(image: image, style: .plain, target: self, action: #selector(cycleTheme))
             let item = NSToolbarItem(itemIdentifier: identifier, barButtonItem: button)
             item.label = "Appearance"
@@ -148,19 +154,18 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
             return group
 
         case ID.refresh:
-            let busy = showingBriefings ? (environment.briefings.isActive || environment.briefings.submitting) : (environment.feed.polling || environment.feed.loading)
+            let busy = environment.feed.polling || environment.feed.loading
             fetchBuiltBusy = busy
             if busy {
                 // A spinner stands in for the button while a fetch is in flight.
-                let item = hostedItem(identifier, MacFetchSpinner(label: showingBriefings ? "Generating briefings…" : "Fetching new stories…"), label: showingBriefings ? "Generate" : "Fetch")
-                item.toolTip = showingBriefings ? "Generating briefings…" : "Fetching new stories…"
+                let item = hostedItem(identifier, MacFetchSpinner(), label: "Fetch")
+                item.toolTip = "Fetching new stories…"
                 return item
             }
             let button = UIBarButtonItem(image: UIImage(systemName: "arrow.clockwise"), style: .plain, target: self, action: #selector(fetchNewStories))
             let item = NSToolbarItem(itemIdentifier: identifier, barButtonItem: button)
-            item.label = showingBriefings ? "Generate" : "Fetch"
-            item.toolTip = showingBriefings ? "Generate briefings now (provider charges may apply)" : "Fetch new stories (⌘R)"
-            item.isEnabled = !showingBriefings || environment.briefings.canGenerate
+            item.label = "Fetch"
+            item.toolTip = "Fetch new stories (⌘R)"
             return item
 
         case ID.markRead:
@@ -169,16 +174,6 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
             item.label = "Mark read"
             item.toolTip = "Mark entries in this view as read"
             item.showsIndicator = false
-            if showingBriefings {
-                item.toolTip = "Mark loaded briefings read"
-                item.itemMenu = UIMenu(title: "Mark briefings read", children: [
-                    UIAction(title: "Loaded briefings") { [weak self] _ in
-                        guard let self, self.showingBriefings else { return }
-                        Task { await self.environment.briefings.markLoadedRead() }
-                    },
-                ])
-                return item
-            }
             item.itemMenu = UIMenu(title: "Mark read", children: [
                 UIAction(title: "All Here") { [weak self] _ in self?.markRead(.all) },
                 UIAction(title: "1+ Days") { [weak self] _ in self?.markRead(.olderThan1d) },
@@ -218,8 +213,7 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
     }
 
     @objc private func fetchNewStories() {
-        if showingBriefings { Task { await environment.briefings.generate() } }
-        else { Task { await environment.feed.pollFeed() } }
+        Task { await environment.feed.pollFeed() }
     }
 
     @objc private func openSettings() {
@@ -227,20 +221,17 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
     }
 
     @objc private func orderChanged(_ sender: NSToolbarItemGroup) {
-        guard !showingBriefings else { return }
         let order: FeedOrder = sender.selectedIndex == 1 ? .asc : .desc
         Task { await environment.feed.setOrder(order) }
     }
 
     @objc private func filterChanged(_ sender: NSToolbarItemGroup) {
         let filter = FeedStore.Filter.allCases[max(0, min(FeedStore.Filter.allCases.count - 1, sender.selectedIndex))]
-        if showingBriefings { Task { await environment.briefings.select(.briefings, unreadOnly: filter == .unread) } }
-        else { Task { await environment.feed.setFilter(filter) } }
+        Task { await environment.feed.setFilter(filter) }
     }
 
     private func markRead(_ range: BulkMarkReadScope) {
-        if showingBriefings { Task { await environment.briefings.markLoadedRead() } }
-        else { Task { await environment.feed.markBulkRead(range) } }
+        Task { await environment.feed.markBulkRead(range) }
     }
 
     // MARK: State mirroring
@@ -257,27 +248,25 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
 
     private func render() {
         let feed = environment.feed
-        let briefings = environment.briefings
-        if builtBriefings != showingBriefings {
-            builtBriefings = showingBriefings
-            rebuild(ID.refresh); rebuild(ID.markRead)
-        }
-        scene.title = showingBriefings ? "Briefings" : environment.sources.title(for: feed.scope)
-        scene.subtitle = "\(showingBriefings ? briefings.unreadCount : feed.unreadCount) unread"
-        filterGroup?.selectedIndex = showingBriefings ? (briefings.unreadOnly ? 1 : 0) : (FeedStore.Filter.allCases.firstIndex(of: feed.filter) ?? 0)
-        filterGroup?.isEnabled = !showingBriefings || briefings.section == .briefings
-        orderGroup?.isEnabled = !showingBriefings
-        if showingBriefings {
-            toolbar.items.first { $0.itemIdentifier == ID.refresh }?.isEnabled = briefings.canGenerate
-            toolbar.items.first { $0.itemIdentifier == ID.markRead }?.isEnabled = briefings.section == .briefings && briefings.items.contains { !$0.isRead }
-        }
+        scene.title = environment.sources.title(for: feed.scope)
+        scene.subtitle = "\(feed.unreadCount) unread"
+        filterGroup?.selectedIndex = FeedStore.Filter.allCases.firstIndex(of: feed.filter) ?? 0
         orderGroup?.selectedIndex = feed.order == .desc ? 0 : 1
         updateWordmark(sidebarWidth: environment.layoutMetrics.sidebarWidth)
 
         // Native items can't be restyled in place; rebuild them when the state they show changes.
-        if let built = themeBuiltPreference, built != environment.theme.preference { rebuild(ID.theme) }
-        let busy = showingBriefings ? (briefings.isActive || briefings.submitting) : (feed.polling || feed.loading)
+        renderTheme()
+        let busy = feed.polling || feed.loading
         if let built = fetchBuiltBusy, built != busy { rebuild(ID.refresh) }
+    }
+
+    /// The OS appearance. The scene's traits sit above the window, so the explicit Light or
+    /// Dark that RootView puts on the window doesn't reach them.
+    private var systemIsDark: Bool { scene.traitCollection.userInterfaceStyle == .dark }
+
+    private func renderTheme() {
+        guard alive, let built = themeBuiltPreference else { return }
+        if built != environment.theme.preference || themeBuiltDark != systemIsDark { rebuild(ID.theme) }
     }
 
     /// Re-creates one item in place so the delegate builds it for the current state.
@@ -302,12 +291,11 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
 
 /// Stands in for the Fetch button while a poll is running.
 private struct MacFetchSpinner: View {
-    var label: String
     var body: some View {
         ProgressView()
             .controlSize(.small)
             .frame(width: 28, height: 28)
-            .accessibilityLabel(label)
+            .accessibilityLabel("Fetching new stories…")
     }
 }
 #endif

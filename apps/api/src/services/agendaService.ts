@@ -6,7 +6,6 @@ import { processEntry } from '../jobs/processEntry.js';
 import { Source, SOURCE_POLL_INTERVAL_MS } from '../models/source.js';
 import { Entry } from '../models/entry.js';
 import { logger } from './logger.js';
-import { initBriefingScheduler, detachBriefingScheduler } from './briefings/scheduler.js';
 
 let agenda: Agenda | null = null;
 
@@ -100,7 +99,6 @@ export async function initAgenda(): Promise<void> {
   await agenda.cancel({ name: POLL_JOB, repeatInterval: { $exists: true } });
   // Agenda's single repeating job preserves its next run across restarts.
   await agenda.every(`${SOURCE_POLL_INTERVAL_MS / 60_000} minutes`, POLL_ALL_JOB);
-  await initBriefingScheduler(agenda);
   await agenda.start();
 
   // On boot, kick processing for any entries left pending from a previous run.
@@ -112,7 +110,6 @@ export async function initAgenda(): Promise<void> {
 
 export async function shutdownAgenda(): Promise<void> {
   if (agenda) {
-    detachBriefingScheduler();
     await agenda.stop();
     agenda = null;
   }

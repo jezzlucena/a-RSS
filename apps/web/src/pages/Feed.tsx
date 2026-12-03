@@ -7,6 +7,8 @@ import { timeAgo } from '@/lib/timeAgo';
 import { articleScript, summaryScript } from '@/lib/readAloud';
 import { ReadAloudButton } from '@/components/ReadAloudButton';
 import { api, type ApiError } from '@/lib/api';
+import { partialSummary, type PartialSummary } from '@/lib/summaryStream';
+import { revealSummary, summaryLength, useTypewriter } from '@/lib/typewriter';
 import type { Entry, EntryDetail, FeedView } from '@a-rss/shared';
 
 export default function FeedPage() {
@@ -373,6 +375,8 @@ function EntryCard({
   const retryEntry = useFeedStore((s) => s.retryEntry);
   const dismissEntry = useFeedStore((s) => s.dismissEntry);
   const [summarizing, setSummarizing] = useState(false);
+  // Model text streamed so far. It is the typewriter's target, not what is on screen.
+  const [partialText, setPartialText] = useState('');
   const [summarizeError, setSummarizeError] = useState<{
     message: string;
     retryable: boolean;
@@ -391,14 +395,26 @@ function EntryCard({
   const entryRef = useRef(entry);
   entryRef.current = entry;
 
-  const intro = entry.summary?.intro ?? null;
-  const bullets = entry.summary?.bullets;
+  // The whole summary as known right now (stored, else streamed so far) and how much of it
+  // the typewriter has revealed. The stored summary landing mid-typing changes nothing on
+  // screen: both shapes hold the same characters, so typing just carries on to the end.
+  const streamed = summarizing && partialText ? partialSummary(partialText) : null;
+  const full: PartialSummary | null = entry.summary
+    ? { intro: entry.summary.intro, bullets: entry.summary.bullets }
+    : streamed;
+  const fullLength = full ? summaryLength(full) : 0;
+  const revealed = useTypewriter(fullLength, streamed !== null);
+  const typing = revealed < fullLength;
+  const shown = full ? revealSummary(full, revealed) : null;
+  const intro = shown?.intro ?? null;
+  const bullets = shown && shown.bullets.length > 0 ? shown.bullets : undefined;
   const canExpand = entry.processingState !== 'failed';
 
   const runSummarize = useCallback(() => {
     setSummarizing(true);
+    setPartialText('');
     setSummarizeError(null);
-    summarizeEntry(entry.id)
+    summarizeEntry(entry.id, setPartialText)
       .catch((err: unknown) => {
         const apiErr = err as Partial<ApiError>;
         setSummarizeError({
@@ -407,7 +423,10 @@ function EntryCard({
           code: apiErr.code,
         });
       })
-      .finally(() => setSummarizing(false));
+      .finally(() => {
+        setSummarizing(false);
+        setPartialText('');
+      });
   }, [entry.id, summarizeEntry]);
 
   // React to expansion. On expand: scroll into view, restore default
@@ -601,8 +620,8 @@ function EntryCard({
       {/* Expanded body */}
       {isExpanded && (
         <div>
-          {summarizing && (
-            <p className="mt-5 font-mono text-chip uppercase text-muted">
+          {summarizing && !streamed && (
+            <p className="mt-5 font-mono text-chip uppercase text-muted" role="status">
               Summarizing… ({providerLabel} is reading the article)
             </p>
           )}
@@ -632,13 +651,13 @@ function EntryCard({
           )}
 
           {intro && (
-            <p className="font-display mt-4 text-[16.5px] italic leading-[1.5] text-ink/85">
+            <p className="font-display mt-4 text-[16.5px] italic leading-[1.5] text-ink/85" aria-busy={typing || undefined}>
               {intro}
             </p>
           )}
 
           {bullets && (
-            <ul className="mt-5 space-y-2.5">
+            <ul className="mt-5 space-y-2.5" aria-busy={typing || undefined}>
               {bullets.map((b, i) => (
                 <li
                   key={i}

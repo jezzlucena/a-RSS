@@ -59,6 +59,9 @@ nonisolated struct EntryDetail: Codable, Sendable, Hashable, Identifiable {
     var error: String?
     /// Extracted on every request from stored HTML; nil when nothing could be extracted.
     var articleText: String?
+    /// The same extraction with its formatting kept (DTOs+Article.swift). Nil from older
+    /// servers or when only plain text survived; the view then falls back to `articleText`.
+    var articleBlocks: [ArticleBlock]? = nil
     var byline: String?
 
     /// The list-shaped projection, for syncing read/summary state back into the feed.

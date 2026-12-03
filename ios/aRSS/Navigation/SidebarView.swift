@@ -5,9 +5,6 @@ import SwiftUI
 /// manage button for the corresponding screen. On macOS 26 the sidebar renders in Liquid
 /// Glass and rows get the system selection highlight.
 struct SidebarView: View {
-    @Environment(BriefingsStore.self) private var briefings
-    @Environment(AppNavigation.self) private var navigation
-    @Environment(\.layoutMode) private var layoutMode
     @Environment(SourcesStore.self) private var sources
     @Environment(FeedStore.self) private var feed
     @Environment(LayoutMetrics.self) private var metrics
@@ -15,17 +12,10 @@ struct SidebarView: View {
     var onSelect: (FeedScope) -> Void
     var onOpen: (Route) -> Void
 
-    private enum Destination: Hashable { case feed(FeedScope), briefings }
-    private var selection: Binding<Destination?> {
+    private var selection: Binding<FeedScope?> {
         Binding(
-            get: { (layoutMode == .tabs ? navigation.tab == .briefings : navigation.detailPath.last == .briefings) ? .briefings : .feed(feed.scope) },
-            set: { destination in
-                switch destination {
-                case .feed(let scope): onSelect(scope)
-                case .briefings: onOpen(.briefings)
-                case nil: break
-                }
-            } // ignore deselection (⌘-click on the Mac)
+            get: { feed.scope },
+            set: { scope in if let scope { onSelect(scope) } } // ignore deselection (⌘-click on the Mac)
         )
     }
 
@@ -34,11 +24,7 @@ struct SidebarView: View {
             Section {
                 Label("All sources", systemImage: "tray.full")
                     .badge(badge(sources.unreadCounts.all))
-                    .tag(Destination.feed(.all))
-            }
-            Section {
-                Label("Briefings", systemImage: "text.bubble")
-                    .badge(badge(briefings.unreadCount)).tag(Destination.briefings)
+                    .tag(FeedScope.all)
             }
             Section {
                 ForEach(sources.categories) { category in
@@ -47,7 +33,7 @@ struct SidebarView: View {
                         Text(category.name).lineLimit(1)
                     }
                     .badge(badge(sources.unreadCounts.categories[category.id] ?? 0))
-                    .tag(Destination.feed(.category(category.id)))
+                    .tag(FeedScope.category(category.id))
                 }
             } header: {
                 sectionHeader("Categories", route: .categories)
@@ -57,7 +43,7 @@ struct SidebarView: View {
                     Text(source.title)
                         .lineLimit(1)
                         .badge(badge(sources.unreadCounts.sources[source.id] ?? 0))
-                        .tag(Destination.feed(.source(source.id)))
+                        .tag(FeedScope.source(source.id))
                 }
             } header: {
                 sectionHeader("Sources", route: .sources)

@@ -1,12 +1,14 @@
 import { SYSTEM_PROMPT, buildUserMessage, parseSummaryOutput, SummaryParseError } from './prompt.js';
-import { SummarizeError, type LlmAdapter, type ResolvedProvider, type SummarizeInput, type SummarizeResult } from './types.js';
+import { SummarizeError, type DeltaHandler, type LlmAdapter, type ResolvedProvider, type SummarizeInput, type SummarizeResult } from './types.js';
 
 /**
  * Transport for every provider that speaks the OpenAI Chat Completions format (OpenAI,
  * Gemini's compatibility endpoint, DeepSeek, Qwen, Kimi, Ollama, LM Studio, OpenRouter…).
  * Plain `fetch`, no SDK. The request is the lowest common denominator on purpose: no
  * `temperature` (reasoning-line models reject non-default values) and no `response_format`
- * (not universally supported; the system prompt already demands bare JSON).
+ * (not universally supported; the system prompt already demands four bare lines). With a
+ * delta handler the request sets `stream: true` and reads the vendor's server-sent events; a
+ * server that ignores the flag and answers with plain JSON is still accepted.
  */
 
 const REQUEST_TIMEOUT_MS = 60_000;
@@ -26,6 +28,8 @@ export class UpstreamHttpError extends Error {
 type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
 function extractUpstreamMessage(body: unknown): string | null {
+  // Gemini's compatibility endpoint wraps its error object in a one-element array.
+  if (Array.isArray(body)) return body.length > 0 ? extractUpstreamMessage(body[0]) : null;
   if (!body || typeof body !== 'object') return typeof body === 'string' && body ? clip(body) : null;
   const record = body as Record<string, unknown>;
   const error = record.error;
@@ -62,6 +66,58 @@ function extractContent(json: unknown): string {
   throw new SummaryParseError('response had no message content');
 }
 
+/**
+ * Reads a Chat Completions SSE body (`data: {...}` lines, `data: [DONE]` at the end),
+ * handing each `choices[0].delta.content` to the caller and returning the whole text.
+ * Usage-only chunks (no `choices`) and null-content terminators are skipped.
+ */
+async function readStreamedContent(response: Response, onDelta: DeltaHandler): Promise<string> {
+  if (!response.body) throw new SummaryParseError('streamed response had no body');
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let text = '';
+  let finishReason: string | null = null;
+
+  const handleData = (data: string) => {
+    if (!data || data === '[DONE]') return;
+    let json: unknown;
+    try {
+      json = JSON.parse(data);
+    } catch {
+      throw new SummaryParseError('stream chunk was not valid JSON');
+    }
+    const choice = (json as { choices?: Array<Record<string, unknown>> })?.choices?.[0];
+    if (!choice) return;
+    const delta = (choice.delta as { content?: unknown } | undefined)?.content;
+    if (typeof delta === 'string' && delta) {
+      text += delta;
+      onDelta(delta);
+    }
+    if (typeof choice.finish_reason === 'string') finishReason = choice.finish_reason;
+  };
+  const handleLine = (line: string) => {
+    if (line.startsWith('data:')) handleData(line.slice(5).trim());
+  };
+
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let newline: number;
+    while ((newline = buffer.indexOf('\n')) >= 0) {
+      handleLine(buffer.slice(0, newline).replace(/\r$/, ''));
+      buffer = buffer.slice(newline + 1);
+    }
+  }
+  buffer += decoder.decode();
+  if (buffer.trim()) handleLine(buffer.trim());
+
+  if (finishReason === 'length') throw new SummaryParseError('response was cut off by the token limit');
+  if (!text.trim()) throw new SummaryParseError('response had no message content');
+  return text;
+}
+
 export function createOpenAiCompatibleAdapter(fetchImpl: FetchLike = (input, init) => fetch(input, init)): LlmAdapter {
   async function post(url: string, provider: ResolvedProvider, body: Record<string, unknown>): Promise<Response> {
     const headers: Record<string, string> = { 'content-type': 'application/json' };
@@ -74,7 +130,7 @@ export function createOpenAiCompatibleAdapter(fetchImpl: FetchLike = (input, ini
     });
   }
 
-  async function callOnce(input: SummarizeInput): Promise<SummarizeResult> {
+  async function callOnce(input: SummarizeInput, onDelta?: DeltaHandler): Promise<SummarizeResult> {
     const { provider } = input;
     if (!provider.baseUrl) throw new SummarizeError('llm_not_configured', 'This provider has no base URL configured.', false);
     const url = `${provider.baseUrl.replace(/\/+$/, '')}/chat/completions`;
@@ -86,6 +142,7 @@ export function createOpenAiCompatibleAdapter(fetchImpl: FetchLike = (input, ini
       ],
       max_tokens: MAX_TOKENS,
     };
+    if (onDelta) body.stream = true;
 
     let response = await post(url, provider, body);
     if (!response.ok) {
@@ -104,8 +161,9 @@ export function createOpenAiCompatibleAdapter(fetchImpl: FetchLike = (input, ini
       }
     }
 
-    const json = await response.json();
-    const parsed = parseSummaryOutput(extractContent(json));
+    const streamed = onDelta && /text\/event-stream/i.test(response.headers.get('content-type') ?? '');
+    const content = streamed ? await readStreamedContent(response, onDelta) : extractContent(await response.json());
+    const parsed = parseSummaryOutput(content);
     return { ...parsed, model: provider.model };
   }
 

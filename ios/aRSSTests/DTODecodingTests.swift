@@ -66,6 +66,23 @@ struct DTODecodingTests {
         #expect(me.llm.providers[2].transport == .unknown)
     }
 
+    @Test func theServerRunDefaultProviderDecodesAsManaged() throws {
+        let managed = #"{ "id": "default", "label": "Default", "shortLabel": "Gemini", "protocol": "openai-compatible", "configured": true, "managed": true, "apiKeyMasked": null, "model": null, "defaultModel": "gemini-3.5-flash-lite", "baseUrl": null, "defaultBaseUrl": null, "keyPlaceholder": null, "consoleUrl": null, "requiresKey": true },"#
+        let json = Fixtures.me
+            .replacingOccurrences(of: #""provider": "openai", "providers": ["#, with: #""provider": "default", "providers": [ \#(managed)"#)
+        let me = try decoder.decode(MeResponse.self, from: Data(json.utf8))
+        #expect(me.llm.provider == .serverDefault)
+        let active = try #require(me.llm.active)
+        #expect(active.id == .serverDefault)
+        #expect(active.isManaged)
+        #expect(active.configured)
+        #expect(active.defaultModel == "gemini-3.5-flash-lite")
+        #expect(me.llm.providers[1].isManaged == false, "older servers and ordinary providers omit the flag")
+        // The id goes back to the API verbatim when selecting it.
+        let body = try JSONEncoder().encode(SelectLLMProviderRequest(provider: .serverDefault))
+        #expect(String(decoding: body, as: UTF8.self) == #"{"provider":"default"}"#)
+    }
+
     @Test func savedKeyHintsDecodeAlongsideTheSavedModels() throws {
         let json = Fixtures.me.replacingOccurrences(of: #""model": "gpt-4.1""#, with: #""apiKeyMasked": "••••••••1234", "model": "gpt-4.1""#)
         let me = try decoder.decode(MeResponse.self, from: Data(json.utf8))

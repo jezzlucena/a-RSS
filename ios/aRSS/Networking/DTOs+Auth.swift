@@ -15,12 +15,13 @@ nonisolated struct MeResponse: Codable, Sendable, Hashable {
     var llm: LLMSettings
     // Optional while older servers are upgraded; system speech remains available.
     var speech: SpeechSettings? = nil
-    var briefings: BriefingSettings? = nil
 }
 
 // MARK: - LLM providers (packages/shared/src/llm.ts)
 
 nonisolated enum LLMProviderID: String, TolerantEnum {
+    /// Wire value `default`, a Swift keyword: the provider the server runs with its own key.
+    case serverDefault = "default"
     case anthropic, openai, gemini, deepseek, qwen, kimi, custom, unknown
     init(from decoder: any Decoder) throws { self = try Self.decodeTolerant(from: decoder) }
 }
@@ -50,9 +51,14 @@ nonisolated struct LLMProviderState: Codable, Sendable, Hashable, Identifiable {
     var requiresKey: Bool
     /// Display-only; optional while older servers are upgraded.
     var apiKeyMasked: String? = nil
+    /// The server supplies the key and the model. Optional while older servers are upgraded.
+    var managed: Bool? = nil
+
+    /// True for the server-run default: Settings shows no key, model or endpoint fields.
+    var isManaged: Bool { managed ?? false }
 
     enum CodingKeys: String, CodingKey {
-        case id, label, shortLabel, configured, model, defaultModel, baseUrl, defaultBaseUrl, keyPlaceholder, consoleUrl, requiresKey, apiKeyMasked
+        case id, label, shortLabel, configured, model, defaultModel, baseUrl, defaultBaseUrl, keyPlaceholder, consoleUrl, requiresKey, apiKeyMasked, managed
         case transport = "protocol"
     }
 }

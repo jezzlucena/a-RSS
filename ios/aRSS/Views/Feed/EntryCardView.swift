@@ -165,8 +165,24 @@ struct EntryExpandedBody: View {
     @Environment(SummarizationPreferences.self) private var preferences
     @Environment(AppNavigation.self) private var navigation
     @Environment(\.usesSplitLayout) private var usesSplitLayout
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var typewriter = SummaryTypewriter()
 
     private var summarizing: Bool { feed.summarizing.contains(entry.id) }
+    /// The streamed text split into intro and bullets, until the stored summary replaces it.
+    private var partial: PartialSummary? {
+        guard summarizing, entry.summary == nil, let text = feed.partialSummaries[entry.id], !text.isEmpty else { return nil }
+        return PartialSummary(text: text)
+    }
+    /// The whole summary as known right now: stored, else streamed so far. The stored one landing
+    /// mid-typing holds the same characters, so the typewriter just carries on to the end.
+    private var fullSummary: PartialSummary? {
+        entry.summary.map { PartialSummary(intro: $0.intro, bullets: $0.bullets) } ?? partial
+    }
+    /// Total, streaming and Reduce Motion: everything the typewriter reacts to.
+    private var typewriterInput: [Int] {
+        [fullSummary?.length ?? 0, partial == nil ? 0 : 1, reduceMotion ? 1 : 0]
+    }
     private var failure: FeedStore.SummaryFailure? { feed.summaryFailures[entry.id] }
     private var fallback: String? { feed.fallbackBodies[entry.id] }
     private var loadingFallback: Bool { feed.loadingFallback.contains(entry.id) }
@@ -176,7 +192,7 @@ struct EntryExpandedBody: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            if summarizing {
+            if summarizing, partial == nil {
                 HStack(spacing: 8) {
                     ProgressView().tint(.vermilion).controlSize(.small)
                     KickerText(summarizer.progressLabel)
@@ -191,20 +207,10 @@ struct EntryExpandedBody: View {
                 )
             }
 
-            if let summary = entry.summary {
-                if let intro = summary.intro, !intro.isEmpty {
-                    Text(intro).font(.introSerif).foregroundStyle(Color.ink).textSelection(.enabled)
-                }
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(Array(summary.bullets.enumerated()), id: \.offset) { _, bullet in
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text("—").foregroundStyle(Color.vermilion)
-                            Text(bullet).textSelection(.enabled)
-                        }
-                        .font(.bodySerif)
-                        .foregroundStyle(Color.ink)
-                    }
-                }
+            if let full = fullSummary {
+                let shown = typewriter.shown(full, streaming: partial != nil, reduceMotion: reduceMotion)
+                summaryBody(intro: shown.intro, bullets: shown.bullets)
+                    .accessibilityAddTraits(typewriter.isTyping ? .updatesFrequently : [])
             } else if !summarizing {
                 if entry.processingState == .pending {
                     Text("Article is still being fetched. Try again in a moment.")
@@ -237,6 +243,26 @@ struct EntryExpandedBody: View {
         }
         .task(id: fallbackTrigger) {
             if shouldLoadFallback { await feed.loadFallbackBody(entry.id) }
+        }
+        .onChange(of: typewriterInput, initial: true) { _, input in
+            typewriter.update(total: input[0], streaming: input[1] == 1, reduceMotion: input[2] == 1)
+        }
+    }
+
+    @ViewBuilder
+    private func summaryBody(intro: String?, bullets: [String]) -> some View {
+        if let intro, !intro.isEmpty {
+            Text(intro).font(.introSerif).foregroundStyle(Color.ink).textSelection(.enabled)
+        }
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(bullets.enumerated()), id: \.offset) { _, bullet in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text("—").foregroundStyle(Color.vermilion)
+                    Text(bullet).textSelection(.enabled)
+                }
+                .font(.bodySerif)
+                .foregroundStyle(Color.ink)
+            }
         }
     }
 

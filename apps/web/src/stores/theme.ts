@@ -16,6 +16,13 @@ const prefersDark = () =>
   typeof window !== 'undefined' &&
   window.matchMedia('(prefers-color-scheme: dark)').matches;
 
+/** The navbar button's order: Light, Dark, System, then Light again (iOS `ThemeStore.cycle`). */
+export function nextThemePreference(pref: ThemePreference): ThemePreference {
+  if (pref === 'light') return 'dark';
+  if (pref === 'dark') return 'system';
+  return 'light';
+}
+
 function resolve(pref: ThemePreference): Resolved {
   if (pref === 'system') return prefersDark() ? 'dark' : 'light';
   return pref;
@@ -53,8 +60,8 @@ interface ThemeState {
   setPreference: (pref: ThemePreference) => void;
   /** Re-apply the current preference (call on mount and on OS scheme changes). */
   applyCurrent: () => void;
-  /** Flip between explicit light/dark (used by the navbar toggle; never sets system). */
-  toggle: () => void;
+  /** Step to the next preference (the navbar button): Light, Dark, System. */
+  cycle: () => void;
 }
 
 const initialPreference = readStored();
@@ -73,5 +80,5 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
     apply(resolved);
     set({ resolved });
   },
-  toggle: () => get().setPreference(get().resolved === 'dark' ? 'light' : 'dark'),
+  cycle: () => get().setPreference(nextThemePreference(get().preference)),
 }));

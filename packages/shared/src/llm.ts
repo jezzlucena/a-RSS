@@ -3,10 +3,12 @@ import { z } from 'zod';
 /**
  * LLM providers a user can summarize with. Everything except Anthropic speaks the OpenAI
  * Chat Completions format at the vendor's compatible base URL; "custom" is any such endpoint
- * (Ollama, LM Studio, OpenRouter, …). This catalog is the single source of truth — the API
- * decorates it with per-user state in `GET /me`, so clients never hardcode defaults.
+ * (Ollama, LM Studio, OpenRouter, …). "default" is the one provider the server pays for: its
+ * key comes from the API's environment and its model is pinned, so an account can select it
+ * but configure nothing. This catalog is the single source of truth — the API decorates it
+ * with per-user state in `GET /me`, so clients never hardcode defaults.
  */
-export const llmProviderId = z.enum(['anthropic', 'openai', 'gemini', 'deepseek', 'qwen', 'kimi', 'custom']);
+export const llmProviderId = z.enum(['default', 'anthropic', 'openai', 'gemini', 'deepseek', 'qwen', 'kimi', 'custom']);
 export type LlmProviderId = z.infer<typeof llmProviderId>;
 
 export const llmProtocol = z.enum(['anthropic', 'openai-compatible']);
@@ -26,11 +28,27 @@ export interface LlmProviderDef {
   consoleUrl: string | null;
   /** false only for custom endpoints, which may be unauthenticated (local servers). */
   requiresKey: boolean;
+  /** true when the server holds the key and pins the model: nothing is user-editable. */
+  managed: boolean;
 }
 
 // Default model ids and hosts are vendor facts that drift; the model is user-editable so a
 // stale default is recoverable, but verify these when shipping.
 export const LLM_PROVIDERS: readonly LlmProviderDef[] = [
+  {
+    // Gemini behind the server's own key (DEFAULT_LLM_API_KEY). The short label names the
+    // vendor because that is who the status line and error messages are really about.
+    id: 'default',
+    label: 'Default',
+    shortLabel: 'Gemini',
+    protocol: 'openai-compatible',
+    defaultBaseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    defaultModel: 'gemini-3.5-flash-lite',
+    keyPlaceholder: null,
+    consoleUrl: null,
+    requiresKey: true,
+    managed: true,
+  },
   {
     id: 'anthropic',
     label: 'Anthropic (Claude)',
@@ -41,6 +59,7 @@ export const LLM_PROVIDERS: readonly LlmProviderDef[] = [
     keyPlaceholder: 'sk-ant-…',
     consoleUrl: 'https://console.anthropic.com/settings/keys',
     requiresKey: true,
+    managed: false,
   },
   {
     id: 'openai',
@@ -52,6 +71,7 @@ export const LLM_PROVIDERS: readonly LlmProviderDef[] = [
     keyPlaceholder: 'sk-…',
     consoleUrl: 'https://platform.openai.com/api-keys',
     requiresKey: true,
+    managed: false,
   },
   {
     id: 'gemini',
@@ -59,10 +79,11 @@ export const LLM_PROVIDERS: readonly LlmProviderDef[] = [
     shortLabel: 'Gemini',
     protocol: 'openai-compatible',
     defaultBaseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
-    defaultModel: 'gemini-2.5-flash',
+    defaultModel: 'gemini-3.5-flash-lite',
     keyPlaceholder: 'AIza…',
     consoleUrl: 'https://aistudio.google.com/apikey',
     requiresKey: true,
+    managed: false,
   },
   {
     id: 'deepseek',
@@ -74,6 +95,7 @@ export const LLM_PROVIDERS: readonly LlmProviderDef[] = [
     keyPlaceholder: 'sk-…',
     consoleUrl: 'https://platform.deepseek.com/api_keys',
     requiresKey: true,
+    managed: false,
   },
   {
     id: 'qwen',
@@ -85,6 +107,7 @@ export const LLM_PROVIDERS: readonly LlmProviderDef[] = [
     keyPlaceholder: 'sk-…',
     consoleUrl: 'https://bailian.console.alibabacloud.com/?apiKey=1',
     requiresKey: true,
+    managed: false,
   },
   {
     id: 'kimi',
@@ -96,6 +119,7 @@ export const LLM_PROVIDERS: readonly LlmProviderDef[] = [
     keyPlaceholder: 'sk-…',
     consoleUrl: 'https://platform.moonshot.ai/console/api-keys',
     requiresKey: true,
+    managed: false,
   },
   {
     id: 'custom',
@@ -107,6 +131,7 @@ export const LLM_PROVIDERS: readonly LlmProviderDef[] = [
     keyPlaceholder: null,
     consoleUrl: null,
     requiresKey: false,
+    managed: false,
   },
 ];
 
@@ -143,6 +168,8 @@ export const llmProviderState = z.object({
   keyPlaceholder: z.string().nullable(),
   consoleUrl: z.string().nullable(),
   requiresKey: z.boolean(),
+  /** The server supplies the key and the model; clients show no key, model or endpoint fields. */
+  managed: z.boolean(),
 });
 export type LlmProviderState = z.infer<typeof llmProviderState>;
 

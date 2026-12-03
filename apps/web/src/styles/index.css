@@ -51,6 +51,15 @@
     outline-offset: 2px;
     border-radius: 1px;
   }
+  p:not(:first-of-type) {
+    text-indent: 2em;
+  }
+  img {
+    margin: 0 auto;
+  }
+  figcaption {
+    text-align: center;
+  }
 }
 
 @layer utilities {

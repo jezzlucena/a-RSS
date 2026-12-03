@@ -24,16 +24,6 @@ nonisolated protocol ARSSAPI: Sendable {
     func removeSpeechCredential() async throws -> SpeechSettings
     func createSpeech(text: String) async throws -> Data
 
-    // Briefings
-    func briefings(unreadOnly: Bool, cursor: String?) async throws -> BriefingPage
-    func briefingArticles(bucket: BriefingsSection, cursor: String?) async throws -> BriefingArticlePage
-    func briefing(id: String) async throws -> Briefing
-    func briefingStatus() async throws -> BriefingStatus
-    func generateBriefings() async throws -> BriefingGenerateResponse
-    func testBriefingConnection() async throws -> BriefingGenerateResponse
-    func setBriefingRead(id: String, isRead: Bool) async throws -> Bool
-    func updateBriefingSettings(enabled: Bool) async throws -> BriefingSettings
-
     // Feed
     func fetchFeed(scope: FeedScope, order: FeedOrder, unreadOnly: Bool, cursor: String?) async throws -> FeedResponse
     func unreadCounts() async throws -> UnreadCounts
@@ -45,6 +35,8 @@ nonisolated protocol ARSSAPI: Sendable {
     func retryEntry(id: String) async throws
     func dismissEntry(id: String) async throws
     func summarize(id: String) async throws -> SummarizeResponse
+    /// Streaming variant: deltas and resets as they happen, then the summary. Errors are thrown.
+    func summarizeStream(id: String) async throws -> AsyncThrowingStream<SummarizeStreamEvent, any Error>
     func uploadSummary(id: String, _ request: ClientSummaryRequest) async throws -> SummarizeResponse
     func failures(cursor: String?) async throws -> FailuresResponse
 
@@ -110,6 +102,36 @@ nonisolated final class LiveARSSAPI: ARSSAPI {
     func retryEntry(id: String) async throws { try await client.send(Endpoints.retryEntry(id: id)) }
     func dismissEntry(id: String) async throws { try await client.send(Endpoints.dismissEntry(id: id)) }
     func summarize(id: String) async throws -> SummarizeResponse { try await client.send(Endpoints.summarize(id: id)) }
+    func summarizeStream(id: String) async throws -> AsyncThrowingStream<SummarizeStreamEvent, any Error> {
+        switch try await client.stream(Endpoints.summarizeStream(id: id)) {
+        case .body(let data):
+            // An older server answered with the finished JSON: one summary event, no partials.
+            let response: SummarizeResponse
+            do {
+                response = try JSONCoding.makeDecoder().decode(SummarizeResponse.self, from: data)
+            } catch {
+                throw APIError.decoding(error.localizedDescription)
+            }
+            return AsyncThrowingStream { continuation in
+                continuation.yield(.summary(response))
+                continuation.finish()
+            }
+        case .events(let events):
+            return AsyncThrowingStream { continuation in
+                let task = Task {
+                    do {
+                        for try await event in events {
+                            if let mapped = try SummarizeStreamEvent(event) { continuation.yield(mapped) }
+                        }
+                        continuation.finish()
+                    } catch {
+                        continuation.finish(throwing: error)
+                    }
+                }
+                continuation.onTermination = { _ in task.cancel() }
+            }
+        }
+    }
     func uploadSummary(id: String, _ request: ClientSummaryRequest) async throws -> SummarizeResponse { try await client.send(Endpoints.uploadSummary(id: id, request)) }
     func failures(cursor: String?) async throws -> FailuresResponse {
         try await client.send(Endpoints.failures(cursor: cursor))

@@ -39,7 +39,6 @@ struct SettingsView: View {
             }
 
             AIProviderSection()
-            BriefingsSettingsSection()
             OnDeviceSection()
             SpeechSettingsSection()
             PasswordSection()
@@ -84,64 +83,81 @@ struct AIProviderSection: View {
                 }
                 .disabled(saving)
 
-                LabeledContent("Status", value: provider.configured ? "Configured" : "Not set")
-                LabeledContent("Current model") {
-                    Text((provider.model ?? provider.defaultModel ?? "Not set") + (provider.model == nil && provider.defaultModel != nil ? " (default)" : ""))
-                        .font(.body.monospaced()).textSelection(.enabled)
-                }
-                LabeledContent("Saved API key") {
-                    Text(provider.apiKeyMasked ?? (provider.configured && provider.requiresKey ? "Saved (hidden)" : "Not set"))
-                        .font(.body.monospaced())
-                }
-                if let endpoint = provider.baseUrl ?? provider.defaultBaseUrl {
-                    LabeledContent("Endpoint") {
-                        Text(endpoint).font(.body.monospaced()).textSelection(.enabled)
+                if provider.isManaged {
+                    // The server-run default: its key and model belong to the server, so there
+                    // is nothing to enter. It only shows as unavailable when it is still the
+                    // saved selection on a server that no longer offers it.
+                    LabeledContent("Status", value: provider.configured ? "Ready" : "Unavailable")
+                    LabeledContent("Model") {
+                        Text(provider.defaultModel ?? "Not set")
+                            .font(.body.monospaced()).textSelection(.enabled)
                     }
-                }
+                    if !provider.configured {
+                        ErrorBanner(message: "The default provider isn't available on this server. Choose another provider to summarize articles.")
+                    }
+                    if let error {
+                        ErrorBanner(message: error)
+                    }
+                } else {
+                    LabeledContent("Status", value: provider.configured ? "Configured" : "Not set")
+                    LabeledContent("Current model") {
+                        Text((provider.model ?? provider.defaultModel ?? "Not set") + (provider.model == nil && provider.defaultModel != nil ? " (default)" : ""))
+                            .font(.body.monospaced()).textSelection(.enabled)
+                    }
+                    LabeledContent("Saved API key") {
+                        Text(provider.apiKeyMasked ?? (provider.configured && provider.requiresKey ? "Saved (hidden)" : "Not set"))
+                            .font(.body.monospaced())
+                    }
+                    if let endpoint = provider.baseUrl ?? provider.defaultBaseUrl {
+                        LabeledContent("Endpoint") {
+                            Text(endpoint).font(.body.monospaced()).textSelection(.enabled)
+                        }
+                    }
 
-                SecureField(keyLabel(for: provider), text: $apiKey, prompt: Text(provider.keyPlaceholder ?? "API key"))
-                    .textContentType(.password)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-
-                TextField("Model", text: $model, prompt: Text(provider.defaultModel ?? "Model name"))
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-
-                if provider.id == .custom {
-                    TextField("Base URL", text: $baseUrl, prompt: Text("http://localhost:11434/v1"))
-                        .keyboardType(.URL)
-                        .textContentType(.URL)
+                    SecureField(keyLabel(for: provider), text: $apiKey, prompt: Text(provider.keyPlaceholder ?? "API key"))
+                        .textContentType(.password)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                }
 
-                if let status {
-                    StatusText(message: status)
-                }
-                if let error {
-                    ErrorBanner(message: error)
-                }
+                    TextField("Model", text: $model, prompt: Text(provider.defaultModel ?? "Model name"))
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
 
-                // Real buttons (like "Add feed" in Sources), side by side: Clear (only when a key
-                // is stored) on the left, the primary Save on the right.
-                HStack(spacing: 12) {
-                    if provider.configured {
-                        Button(role: .destructive) {
-                            Task { await remove(provider) }
-                        } label: {
-                            Text("Clear").frame(maxWidth: .infinity)
+                    if provider.id == .custom {
+                        TextField("Base URL", text: $baseUrl, prompt: Text("http://localhost:11434/v1"))
+                            .keyboardType(.URL)
+                            .textContentType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    }
+
+                    if let status {
+                        StatusText(message: status)
+                    }
+                    if let error {
+                        ErrorBanner(message: error)
+                    }
+
+                    // Real buttons (like "Add feed" in Sources), side by side: Clear (only when a key
+                    // is stored) on the left, the primary Save on the right.
+                    HStack(spacing: 12) {
+                        if provider.configured {
+                            Button(role: .destructive) {
+                                Task { await remove(provider) }
+                            } label: {
+                                Text("Clear").frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.glass)
+                            .disabled(saving)
                         }
-                        .buttonStyle(.glass)
-                        .disabled(saving)
+                        Button {
+                            Task { await save(provider) }
+                        } label: {
+                            Text(saving ? "Saving…" : "Save").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.glassProminent)
+                        .disabled(!canSave(provider))
                     }
-                    Button {
-                        Task { await save(provider) }
-                    } label: {
-                        Text(saving ? "Saving…" : "Save").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.glassProminent)
-                    .disabled(!canSave(provider))
                 }
             }
         } header: {
@@ -157,7 +173,10 @@ struct AIProviderSection: View {
 
     private var footer: LocalizedStringKey {
         guard let provider = active else { return "" }
-        var text = "Summaries are generated with your own account at the provider you choose. Keys are encrypted at rest. Saved keys are shown masked, with only the last four characters visible."
+        if provider.isManaged {
+            return "Summaries use the model this server provides. There is no key to add and nothing to set up. Every other provider uses your own account there."
+        }
+        var text = "Summaries are generated by the provider you choose. Every provider except the built-in default uses your own account there. Keys are encrypted at rest. Saved keys are shown masked, with only the last four characters visible."
         if provider.id == .custom {
             text += " Any OpenAI-compatible endpoint works (Ollama, LM Studio, OpenRouter…); leave the key blank if your server doesn't need one."
         } else if let console = provider.consoleUrl, let host = URL(string: console)?.host {

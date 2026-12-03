@@ -12,7 +12,6 @@ import FeedPage from '@/pages/Feed';
 import SourcesPage from '@/pages/Sources';
 import CategoriesPage from '@/pages/Categories';
 import SettingsPage from '@/pages/Settings';
-import BriefingsPage from '@/pages/Briefings';
 import EntryDetailPage from '@/pages/EntryDetail';
 
 export default function App() {
@@ -53,7 +52,6 @@ export default function App() {
         <Route path="/sources" element={<SourcesPage />} />
         <Route path="/categories" element={<CategoriesPage />} />
         <Route path="/settings" element={<SettingsPage />} />
-        <Route path="/briefings" element={<BriefingsPage />} />
         <Route path="/entries/:id" element={<EntryDetailPage />} />
       </Route>
 

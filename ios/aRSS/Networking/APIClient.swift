@@ -72,6 +72,30 @@ actor APIClient {
         try await perform(request).0
     }
 
+    /// A response read as it arrives, with the same auth, refresh and error handling as `send`.
+    /// The status line and headers are awaited here, so preconditions still throw `APIError`;
+    /// only a 2xx `text/event-stream` body becomes `.events`. Anything else 2xx is `.body`.
+    func stream(_ request: APIRequest) async throws -> StreamedResponse {
+        var (bytes, response) = try await executeBytes(request)
+        if response.statusCode == 401, request.retryOnUnauthorized {
+            if await refresh() != nil {
+                (bytes, response) = try await executeBytes(request)
+            }
+            if response.statusCode == 401 {
+                accessToken = nil
+                throw APIError.unauthenticated
+            }
+        }
+        guard (200..<300).contains(response.statusCode) else {
+            throw Self.makeError(status: response.statusCode, data: try await Self.collect(bytes), request: request)
+        }
+        let contentType = response.value(forHTTPHeaderField: "Content-Type") ?? ""
+        guard contentType.lowercased().contains("text/event-stream") else {
+            return .body(try await Self.collect(bytes))
+        }
+        return .events(Self.events(from: bytes))
+    }
+
     // MARK: Internals
 
     private func perform(_ request: APIRequest) async throws -> (Data, HTTPURLResponse) {
@@ -96,6 +120,73 @@ actor APIClient {
     }
 
     private func execute(_ request: APIRequest) async throws -> (Data, HTTPURLResponse) {
+        let urlRequest = try makeURLRequest(request)
+        do {
+            let (data, response) = try await session.data(for: urlRequest)
+            guard let http = response as? HTTPURLResponse else {
+                throw APIError.transport("Not an HTTP response")
+            }
+            return (data, http)
+        } catch let error as APIError {
+            throw error
+        } catch {
+            throw APIError.transport(error.localizedDescription)
+        }
+    }
+
+    private func executeBytes(_ request: APIRequest) async throws -> (URLSession.AsyncBytes, HTTPURLResponse) {
+        let urlRequest = try makeURLRequest(request)
+        do {
+            let (bytes, response) = try await session.bytes(for: urlRequest)
+            guard let http = response as? HTTPURLResponse else {
+                throw APIError.transport("Not an HTTP response")
+            }
+            return (bytes, http)
+        } catch let error as APIError {
+            throw error
+        } catch {
+            throw APIError.transport(error.localizedDescription)
+        }
+    }
+
+    private nonisolated static func collect(_ bytes: URLSession.AsyncBytes) async throws -> Data {
+        var data = Data()
+        do {
+            for try await byte in bytes { data.append(byte) }
+        } catch {
+            throw APIError.transport(error.localizedDescription)
+        }
+        return data
+    }
+
+    /// Splits the body on newlines itself (rather than `bytes.lines`) so the blank lines that
+    /// delimit events are never swallowed. Cancelling the consumer cancels the read.
+    private nonisolated static func events(from bytes: URLSession.AsyncBytes) -> AsyncThrowingStream<ServerSentEvent, any Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                var parser = SSEParser()
+                var line: [UInt8] = []
+                do {
+                    for try await byte in bytes {
+                        if byte == UInt8(ascii: "\n") {
+                            if let event = parser.feed(line: String(decoding: line, as: UTF8.self)) { continuation.yield(event) }
+                            line.removeAll(keepingCapacity: true)
+                        } else {
+                            line.append(byte)
+                        }
+                    }
+                    if !line.isEmpty, let event = parser.feed(line: String(decoding: line, as: UTF8.self)) { continuation.yield(event) }
+                    if let event = parser.finish() { continuation.yield(event) }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: APIError.transport(error.localizedDescription))
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    private func makeURLRequest(_ request: APIRequest) throws -> URLRequest {
         guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
             throw APIError.transport("Invalid base URL \(baseURL)")
         }
@@ -117,18 +208,7 @@ actor APIClient {
         if let accessToken {
             urlRequest.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         }
-
-        do {
-            let (data, response) = try await session.data(for: urlRequest)
-            guard let http = response as? HTTPURLResponse else {
-                throw APIError.transport("Not an HTTP response")
-            }
-            return (data, http)
-        } catch let error as APIError {
-            throw error
-        } catch {
-            throw APIError.transport(error.localizedDescription)
-        }
+        return urlRequest
     }
 
     /// Single-flight: concurrent 401s share one `POST /auth/refresh`, exactly like the web

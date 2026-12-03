@@ -7,10 +7,10 @@ import type {
   FeedResponse,
   BulkMarkReadScope,
   BulkMarkReadResponse,
-  ProcessingState,
 } from '@a-rss/shared';
 import { toast } from 'react-toastify';
 import { api } from '@/lib/api';
+import { streamSummary } from '@/lib/summaryStream';
 import { useSourcesStore } from '@/stores/sources';
 
 function refreshSidebarCounts(): void {
@@ -47,8 +47,9 @@ interface FeedState {
   commitPending: () => void;
   markBulkRead: (scope: BulkMarkReadScope) => Promise<number>;
   /** Throws an ApiError (see lib/api.ts) with a user-facing message and a `retryable`
-   *  hint if summarization fails — the caller (EntryCard) surfaces it inline. */
-  summarizeEntry: (id: string) => Promise<EntrySummary>;
+   *  hint if summarization fails — the caller (EntryCard) surfaces it inline. `onPartial`
+   *  gets the model's text so far as it streams in (see lib/summaryStream.ts). */
+  summarizeEntry: (id: string, onPartial?: (text: string) => void) => Promise<EntrySummary>;
   toggleRead: (id: string) => Promise<boolean>;
   /** Card calls this on (re)expansion to restore the default auto-mark-on-collapse. */
   clearManualUnread: (id: string) => void;
@@ -284,15 +285,12 @@ export const useFeedStore = create<FeedState>((set, get) => ({
     refreshSidebarCounts();
   },
 
-  summarizeEntry: async (id) => {
+  summarizeEntry: async (id, onPartial) => {
     const existing = get().entries.find((e) => e.id === id);
     if (existing?.summary) return existing.summary;
     // Let a failure propagate as-is (an ApiError with message/retryable) — the
     // EntryCard surfaces it inline in the expanded body, so no global banner here.
-    const response = await api<{ summary: EntrySummary; processingState: ProcessingState }>(
-      `/entries/${id}/summarize`,
-      { method: 'POST' },
-    );
+    const response = await streamSummary(id, onPartial ?? (() => {}));
     set({
       entries: get().entries.map((e) =>
         e.id === id

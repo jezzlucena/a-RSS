@@ -2,9 +2,8 @@
 
 RSS reader that polls user-configured feeds, fetches each article through a
 paywall-bypass chain, and summarizes it on demand into an intro sentence + 3 bullets via
-the selected AI provider. Briefings also synthesizes cross-source coverage on a six-hour
-schedule when enabled and the server-side provider passes validation. pnpm monorepo (`apps/*`, `packages/*`) plus a native iOS app outside the
-workspace. Solo-developer project, personal-use scale — optimize for clarity and
+the selected AI provider. pnpm monorepo (`apps/*`, `packages/*`) plus a native iOS app
+outside the workspace. Solo-developer project, personal-use scale — optimize for clarity and
 correctness over throughput.
 
 ## Layout
@@ -75,10 +74,20 @@ key). Optional: `SMTP_URL` (without it, magic links are printed to stdout),
 tokens carry the audience of the client that requested them), `VITE_GOOGLE_CLIENT_ID` (the
 web one), `APPLE_CLIENT_ID`, S3 creds.
 
-**There is no server-wide LLM API key.** Each account picks a provider in Settings
+**Accounts bring their own LLM keys.** Each account picks a provider in Settings
 (Anthropic, OpenAI, Gemini, DeepSeek, Qwen, Kimi, or any OpenAI-compatible endpoint) and
 stores its own keys, one per provider; summarization fails with `llm_not_configured` until
-the active provider has one. `SUMMARIZER_MODEL` (default `claude-haiku-4-5`, undated — never
+the active provider has one. The one exception is the **Default** provider (`default` in
+the catalog, `managed: true`): Gemini's `gemini-3.5-flash-lite` on the server's own key,
+the optional `DEFAULT_LLM_API_KEY`. An account can select it but configure nothing: the
+credential routes refuse it (`provider_not_configurable`), `resolveProvider` ignores anything
+stored under its id, and `/me` exposes nothing about the key, not even a masked suffix.
+Without the env var the option is left out of `/me` (unless an account still has it
+selected, so Settings can say it is unavailable) and selecting it is a 400
+`provider_unavailable`. It is never a fallback: accounts on another provider without a key
+still get `llm_not_configured`. New accounts start on it when the server has the key
+(`initialProviderId()`, written once by the four `User.create` calls in `controllers/auth.ts`);
+existing accounts are never moved, and without the key new accounts start on Anthropic. `SUMMARIZER_MODEL` (default `claude-haiku-4-5`, undated — never
 append date suffixes to Claude model ids) is only the Anthropic default; other defaults live
 in `packages/shared/src/llm.ts` and every model is overridable per account.
 
@@ -115,10 +124,9 @@ types. If a shared change "doesn't take", rebuild shared first.
 exists. Don't run it, don't "fix" it as a side effect; `tsc` is the safety net.
 
 Tests in `apps/api/test/` cover feed cursors, the fetcher strategy ladder, image URLs,
-OPML, fixed feed scheduling, Briefings, tokens, and other services. Most tests use
-no Mongo or live providers. `briefingsIntegration.test.ts` runs only when
-`BRIEFINGS_TEST_MONGO_URL` is set and creates/drops its own uniquely named test database;
-LLM calls remain mocked. No supertest. Web playback and binary transport have Node-only Vitest tests in apps/web/test/. `test/setup.ts` seeds every env var `env.ts` requires; if you
+OPML, fixed feed scheduling, tokens, and other services. None need Mongo or live
+providers. No supertest. Web playback and binary transport have Node-only Vitest tests in
+apps/web/test/. `test/setup.ts` seeds every env var `env.ts` requires; if you
 add a required var to `env.ts`, add it there too or every suite that imports `env`
 exits mid-run.
 
@@ -197,11 +205,24 @@ is the only place a Mongoose doc becomes an API shape; add fields there, not ad 
   cached to MinIO/S3. On total failure, falls back to `rawHtml` if long enough
   (`error = "feed_fallback: …"`), else `failed`.
 - `POST /entries/:id/summarize` is the server-side path that stores an article summary →
-  `summarized`. Single-article summarization stays on demand. Briefings separately uses
-  server-side AI for cross-source generation when enabled. `PUT /entries/:id/summary` is the second
+  `summarized`. Summarization is always on demand. With `Accept: text/event-stream` the same
+  route answers with server-sent events (`delta`, `reset`, `summary`, `error`; schema
+  `summarizeStreamEvent` in shared) so clients can render the text as it arrives. Every
+  precondition is checked before headers go out, so those stay ordinary HTTP errors in both
+  modes; only generation-time failures travel as an `error` event. Those leave a 200 in the
+  request log, so the controller logs every summarize failure itself (`summarize failed`, with
+  the code and the vendor's own message from `SummarizeError.cause`). `PUT /entries/:id/summary` is the second
   path: a client-produced summary (iOS on-device Apple Foundation Models), stored once and
   never overwritten.
 - `POST /entries/:id/retry` resets to `pending`.
+- `GET /entries/:id` extracts the article from `rawHtml` on every request and returns it twice:
+  `articleText` (plain text, what the summarizer and read-aloud use) and `articleBlocks` (the
+  same Readability extraction with its formatting kept, for the "Full article" section).
+  `services/articleBlocks.ts` is the only place publisher HTML is interpreted: an allowlist
+  walk that emits paragraphs, headings, quotes, lists, images, code and rules with
+  bold/italic/code/link spans (schema in shared `article.ts`), flattens everything else to
+  its text, and lets no attribute through except resolved http(s)/mailto URLs. Clients render
+  the blocks as their own elements and fall back to `articleText` when there are none.
 - `POST /entries/:id/dismiss` sets `dismissedAt`. The document stays (deleting it would let
   the next poll's upsert resurrect the article) but it leaves the feed, the unread counts
   and diagnostics: `buildBaseFilter`, the unread-counts aggregation in `controllers/feeds.ts`
@@ -233,33 +254,6 @@ API retains `pollIntervalMs` as a fixed 30-minute value for client compatibility
 and manual polls enqueue new entries for processing. On boot, pending entries are
 re-enqueued.
 
-### Briefings
-
-`services/briefings/` owns the independent six-hour dispatcher, durable account runs,
-connection validation, title grouping, and one-request generation from stored bodies.
-Default-on preferences are gated by a successful provider test; explicit opt-outs persist.
-The transport disables SDK/application retries for generation. Existing article prompts
-and their retry behavior are unchanged. Never route Briefings through on-device AI.
-
-Articles qualify by `createdAt` within the run's last 24 hours and must be unread: any
-account read receipt excludes an article, regardless of feed context. Recheck read state
-before sending each title batch. Classification uses at most 40 titles / 8,000 characters,
-short request-local IDs, and ID-only singleton output; sparse cross-batch reconciliation
-preserves unmatched groups locally. Classification/merge calls have a two-minute deadline
-and no retries; individual transient/invalid batches do not discard successful work.
-Groups need two distinct feeds and usable text from every member. Vague/promotional
-classifications are visible buckets. Singletons, missing-body groups, and failures remain
-unbriefed. Published Briefings are immutable snapshots with independent read state and
-publisher-link citations. Publication precedes entry markers; the next run repairs an
-interrupted marker write. A partial unique active-run index, renewable lease, and unique
-Briefing membership index prevent overlapping work and duplicate publication without
-Mongo transactions. Interrupted paid calls are not replayed on restart.
-
-Shared contracts live in `briefings.ts`; both clients have separate Briefings stores.
-Refresh reads saved data; Generate now queues paid work and polls status every three
-seconds. Catalyst toolbar actions follow the active section. See `docs/briefings.md` for
-API routes, limits, test instructions, and rollout/manual verification.
-
 ### Fetch chain and paywalls
 
 `services/fetcher.ts` walks `PAYWALL_STRATEGIES` (default `ladder,googlebot,wayback,
@@ -285,9 +279,19 @@ the provider's name in the message. Two adapters:
   handles Gemini's 400-for-bad-key and 402 billing errors; `TimeoutError`/`AbortError` →
   `timeout`, fetch `TypeError` → `connection_error`.
 
-`prompt.ts` holds `SYSTEM_PROMPT`, `buildUserMessage` and `parseSummaryOutput`. **Treat the
-prompt as append-only** — reformatting or reordering it busts Anthropic's cache for every
-user. Local OpenAI-compatible servers need a context window ≥ 8192 tokens (Ollama:
+Streaming: `callOnce(input, onDelta)` streams when a delta handler is given (Anthropic's
+`messages.stream`; `stream: true` and an SSE reader for OpenAI-compatible, which also accepts a
+plain JSON answer from a server that ignores the flag). `summarize(input, { onDelta, onReset })`
+keeps the single retry rule and calls `onReset` before the retry when text had already been
+streamed, so the client drops what it showed.
+
+`prompt.ts` holds `SYSTEM_PROMPT`, `buildUserMessage`, `splitSummaryLines` and
+`parseSummaryOutput`. The model answers with **four plain lines** (intro, then three bullets),
+never JSON, so a streamed answer renders line by line; the parser strips fences and stray bullet
+markers and rejects anything but four non-empty lines. The clients mirror the splitter for
+partial rendering (web `lib/summaryStream.ts`, iOS `PartialSummary`): change all three or none.
+**Treat the prompt as append-only** — reformatting or reordering it busts Anthropic's cache for
+every user. Local OpenAI-compatible servers need a context window ≥ 8192 tokens (Ollama:
 `OLLAMA_CONTEXT_LENGTH`), or the prompt is silently truncated and surfaces as
 `invalid_response`. User-supplied base URLs are normalized and link-local metadata hosts
 refused (`normalizeBaseUrl`). Per-provider credentials live on `User.llm.credentials` (a Map);
@@ -299,11 +303,24 @@ refused (`normalizeBaseUrl`). Per-provider credentials live on `User.llm.credent
   `RequireAuth` + `Layout`. Feed views are `all`, `category:<id>`, `source:<id>`.
 - Stores: plain `create()`, no middleware. `auth` (status/me), `feed`, `sources`
   (+ unread counts), `theme`. The only localStorage key is `arss-theme`.
+- The top-bar theme button cycles Light, Dark, System on every client (`cycle` in
+  `stores/theme.ts`, `ThemeStore.cycle()` on iOS). Its glyph is the theme in effect, and System
+  adds an "A" over the sun or moon the OS resolves to (`ThemeToggle` in `Layout.tsx`,
+  `Components/ThemeModeGlyph.swift`): change both or neither.
 - **Feed list never shifts under the reader.** `feed.refresh()` merges background
   results into existing entries in place (preserving local `isRead` and loaded
   `summary`) and parks genuinely new entries in `pendingEntries`; the pill in `Feed.tsx`
   calls `commitPending()`. Keep it that way.
 - Summarization triggers on card expand when `!summary && processingState === 'fetched'`.
+  It streams: `lib/summaryStream.ts` (`streamSummary`, `partialSummary`) reads the events
+  parsed by `lib/sse.ts` through `apiRaw` in `lib/api.ts`, and the card and detail page render
+  the lines so far until the stored summary replaces them. `feed.summarizeEntry(id, onPartial)`
+  is the store seam. What is on screen is typed out letter by letter: `lib/typewriter.ts`
+  (`useTypewriter`, `revealSummary`) reveals a character count over intro-then-bullets at an
+  even pace that speeds up to clear a backlog, keeps typing after the stored summary lands
+  until it has caught up, and shows everything at once under `prefers-reduced-motion` or for
+  an entry that was already summarized. iOS mirrors it in `Utilities/Typewriter.swift`
+  (`SummaryTypewriter`, `TypewriterPace`): change both or neither.
   `EntryCard`'s two effects in `Feed.tsx` (auto-mark-read on collapse, fallback body
   fetch) carry long comments and intentional lint-disables. Read them before "fixing"
   dependency arrays.
@@ -319,7 +336,9 @@ refused (`normalizeBaseUrl`). Per-provider credentials live on `User.llm.credent
 - Look: "newspaper" — Fraunces display, Geist body, JetBrains Mono, sharp corners, 2px
   ink rules, vermilion accent, unicode glyphs/inline SVG instead of an icon library.
   No component library. Match it.
-- No `dangerouslySetInnerHTML` anywhere; React escapes everything. Titles arrive
+- No `dangerouslySetInnerHTML` anywhere; React escapes everything. The formatted article on
+  the detail page is no exception: `ArticleBody` at the bottom of `EntryDetail.tsx` builds
+  React elements from the API's `articleBlocks`, never from HTML. Titles arrive
   already HTML-decoded from the API (`entities` in `pollSource.ts`) — never
   double-decode or inject as HTML.
 - Only `VITE_*` vars reach the browser. API base is the relative `/api/v1` via the
@@ -327,7 +346,8 @@ refused (`normalizeBaseUrl`). Per-provider credentials live on `User.llm.credent
 
 ### Shared package
 
-`packages/shared/src`: `auth.ts`, `entries.ts`, `sources.ts`, `feeds.ts`, `llm.ts` (the
+`packages/shared/src`: `auth.ts`, `entries.ts`, `article.ts` (the block model of a formatted
+article body), `sources.ts`, `feeds.ts`, `llm.ts` (the
 provider catalog — labels, protocols, default hosts/models — plus the settings and
 client-summary schemas; the API decorates it with per-user state in `/me`), `common.ts`,
 `errors.ts`. Every wire shape is a Zod schema with a `z.infer` type next to it. The API
@@ -370,7 +390,10 @@ TEST_RUNNER_SMOKE_EMAIL=… TEST_RUNNER_SMOKE_PASSWORD=… xcodebuild … -only-
 - **DTOs mirror `packages/shared/src/*.ts` by hand** (header comment in each `DTOs+*.swift`).
   When a shared schema changes, update the matching Swift struct. String enums adopt
   `TolerantEnum` so unknown server values decode to `.unknown` instead of failing the payload.
-- **Summarization goes through `SummarizationService`** (`Summarizing` protocol), which uses
+- **Summarization goes through `SummarizationService`** (`Summarizing` protocol;
+  `summarize(id:onPartial:)` streams through `ARSSAPI.summarizeStream` → `APIClient.stream` →
+  `ServerSentEvents.swift` when a listener is given, and `FeedStore.partialSummaries` /
+  `EntryDetailModel.partialSummary` hold the text so far), which uses
   the account's cloud provider or, when the per-device `SummarizationPreferences.onDevice`
   switch is on and Apple Intelligence is available, `FoundationModelsSummarizer` — then
   uploads the result via `PUT /entries/:id/summary`. The engine hides behind
@@ -386,6 +409,11 @@ TEST_RUNNER_SMOKE_EMAIL=… TEST_RUNNER_SMOKE_PASSWORD=… xcodebuild … -only-
   system media commands. CarPlay uses a separate title-only library and summary queue,
   never a full-article fallback. See `docs/read-aloud-and-carplay.md` for setup, Apple's
   entitlement requirement and the developer's manual checks.
+- **The article body is native text, not a web view.** `Views/Feed/ArticleBodyView.swift` renders
+  the API's `articleBlocks` (`DTOs+Article.swift`: one struct with every variant's fields
+  optional, so unknown block types are skipped), with `Utilities/ArticleText.swift` turning
+  spans into an `AttributedString` and re-checking link schemes. It mirrors `ArticleBody` on
+  the web: change both or neither.
 - **Stores depend on the `ARSSAPI` protocol**, never on `APIClient` directly; tests inject
   `FakeARSSAPI`. `FeedStore` is a line-by-line port of `apps/web/src/stores/feed.ts` — change
   both or neither.
@@ -410,8 +438,8 @@ TEST_RUNNER_SMOKE_EMAIL=… TEST_RUNNER_SMOKE_PASSWORD=… xcodebuild … -only-
   `NSToolbar` on the `UITitlebar` (unified style, one row aligned with the traffic lights):
   wordmark (`NSUIViewToolbarItem` hosting the SwiftUI `Wordmark`; swapped for a logo-only item
   when `LayoutMetrics.sidebarWidth`, reported by `SidebarView`, drops below 250 pt — `minSize`
-  is unavailable on Catalyst), theme and Settings (hosted SwiftUI views, so the sun/moon follows
-  the window's real appearance) beside it, `.primarySidebarTrackingSeparatorItemIdentifier`, then All/Unread
+  is unavailable on Catalyst), theme and Settings (native bar buttons; the theme one is
+  rebuilt when the preference or, for System, the OS appearance changes) beside it, `.primarySidebarTrackingSeparatorItemIdentifier`, then All/Unread
   (`NSToolbarItemGroup`), New/Old, Fetch and Mark read (`NSMenuToolbarItem`) over the content;
   the feed scope and unread count are the window title/subtitle. It mirrors store state with
   `withObservationTracking` and exists only while signed in. On the Mac the SwiftUI toolbars and

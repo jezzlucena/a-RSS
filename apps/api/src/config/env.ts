@@ -22,6 +22,10 @@ const envSchema = z.object({
   /** Default Anthropic model. Other providers' defaults live in the shared LLM catalog;
    *  users may override the model per provider in Settings. */
   SUMMARIZER_MODEL: z.string().default('claude-haiku-4-5'),
+  /** Google AI Studio key behind the "Default" provider in Settings (see the shared LLM
+   *  catalog). Optional: without it the option isn't offered and every account brings its
+   *  own key. It is the only server-held LLM key and never leaves the API. */
+  DEFAULT_LLM_API_KEY: z.string().optional(),
 
   /** 32-byte secret (hex or base64) used to AES-256-GCM encrypt user-supplied
    *  credentials (per-user LLM API keys). Rotating it invalidates every stored secret. */
