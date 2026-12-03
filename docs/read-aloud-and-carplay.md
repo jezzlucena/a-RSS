@@ -66,7 +66,7 @@ Automated checks:
 - `pnpm --filter @a-rss/web test` (Node unit tests; no browser/UI automation)
 - `xcodebuild -project ios/aRSS.xcodeproj -scheme aRSS -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:aRSSTests test`
 
-Following `CLAUDE.md`, UI, audible quality and driving-device checks are performed
+Following `AGENTS.md`, UI, audible quality and driving-device checks are performed
 by the developer. Verify:
 
 1. iOS Categories: swipe Delete → Cancel, swipe Delete → confirm, context-menu

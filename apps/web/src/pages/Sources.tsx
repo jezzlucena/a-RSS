@@ -145,9 +145,9 @@ export default function SourcesPage() {
       )}
 
       <p className="mt-10 max-w-2xl text-xs leading-relaxed text-muted">
-        Paywall bypass uses public archives and crawler user-agents and may violate some
-        publishers' Terms of Service. Set a source to{' '}
-        <em className="font-display italic text-ink">Bypass off</em> to fetch it normally.
+        The parsing strategy decides where a-RSS reads an article's full text from: the
+        publisher's page, a reader proxy, or a public web archive. Set a source to{' '}
+        <em className="font-display italic text-ink">Parsing off</em> to fetch it normally.
       </p>
 
       <ul className="mt-3 divide-y divide-rule border-y border-rule">
@@ -189,14 +189,14 @@ export default function SourcesPage() {
                 value={s.bypassStrategy}
                 onChange={(e) => void updateSource(s.id, { bypassStrategy: e.target.value as typeof s.bypassStrategy })}
                 className={chipSelect}
-                title="Paywall bypass strategy"
+                title="Parsing strategy"
               >
-                <option value="default">Bypass · default chain</option>
-                <option value="ladder">Bypass · Ladder (self-hosted)</option>
-                <option value="googlebot">Bypass · Googlebot only</option>
-                <option value="wayback">Bypass · web.archive.org</option>
-                <option value="archive_ph">Bypass · archive.ph</option>
-                <option value="none">Bypass off (plain)</option>
+                <option value="default">Parsing · default chain</option>
+                <option value="ladder">Parsing · Ladder (self-hosted)</option>
+                <option value="googlebot">Parsing · Googlebot only</option>
+                <option value="wayback">Parsing · web.archive.org</option>
+                <option value="archive_ph">Parsing · archive.ph</option>
+                <option value="none">Parsing off (plain)</option>
               </select>
               <button
                 onClick={() => void refreshSource(s.id)}

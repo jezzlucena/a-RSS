@@ -78,7 +78,7 @@ struct SourcesView: View {
             } header: {
                 KickerText("OPML")
             } footer: {
-                Text("Paywall bypass uses public archives and crawler user-agents and may violate some publishers' Terms of Service. Set a source to *Bypass off* to fetch it normally.")
+                Text("The parsing strategy decides where a-RSS reads an article's full text from: the publisher's page, a reader proxy, or a public web archive. Set a source to *Parsing off* to fetch it normally.")
             }
         }
         .scrollContentBackground(.hidden)

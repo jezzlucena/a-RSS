@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// One source: editable title (commit on submit or focus loss, skipped when empty/unchanged),
-/// feed URL, category and bypass pickers, and refresh/delete actions.
+/// feed URL, category and parsing-strategy pickers, and refresh/delete actions.
 struct SourceRow: View {
     let source: Source
 
@@ -47,7 +47,7 @@ struct SourceRow: View {
                         Text(category.name).tag(Optional(category.id))
                     }
                 }
-                Picker("Paywall bypass strategy", selection: bypassBinding) {
+                Picker("Parsing strategy", selection: bypassBinding) {
                     ForEach(BypassStrategy.knownCases, id: \.self) { strategy in
                         Text(strategy.label).tag(strategy)
                     }

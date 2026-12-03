@@ -6,7 +6,7 @@ import { extractArticle } from '../services/articleExtractor.js';
 import { logger } from '../services/logger.js';
 
 const MIN_ARTICLE_LENGTH = 500;
-// If the bypass chain fails, accept any RSS-feed-provided HTML whose extracted text
+// If the parsing chain fails, accept any RSS-feed-provided HTML whose extracted text
 // clears this lower bar. (Many feeds carry full article HTML; some carry only a
 // short teaser, in which case the extracted text won't clear this bar and we'll
 // keep the entry in `failed`.)
@@ -29,12 +29,12 @@ async function cacheOrKeep(sourceUrl: string, entryId: string): Promise<string> 
 }
 
 /**
- * Background pipeline: fetch the article via the paywall-bypass chain, settle the
+ * Background pipeline: fetch the article via the parsing-strategy chain, settle the
  * illustration, store rawHtml. Summarization is deferred until the reader expands a
  * card (`POST /entries/:id/summarize`), so provider spend is bounded by reader interest
  * rather than firehose volume.
  *
- * Fallback: when every bypass strategy fails, fall back to whatever RSS-feed HTML
+ * Fallback: when every parsing strategy fails, fall back to whatever RSS-feed HTML
  * pollSource saved on the entry (item.content / content:encoded / summary). The
  * entry transitions to `fetched` with its existing rawHtml intact, so summarize
  * and detail flows work unchanged.

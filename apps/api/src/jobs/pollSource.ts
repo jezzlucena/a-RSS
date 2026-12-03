@@ -87,7 +87,7 @@ export async function pollSource(
     const description =
       (item.contentSnippet ?? item.summary ?? item.content ?? '').toString().slice(0, 1000) || null;
     // Capture the feed-provided HTML body so processEntry has a fallback if every
-    // paywall-bypass strategy fails. rss-parser surfaces full content via `content` or
+    // parsing strategy fails. rss-parser surfaces full content via `content` or
     // `content:encoded` (depending on feed shape); fall back to summary.
     const feedHtmlSource = item['content:encoded'] ?? item.content ?? item.summary ?? null;
     const rawHtml = feedHtmlSource
@@ -97,7 +97,7 @@ export async function pollSource(
         )
       : null;
     // Whatever illustration the feed itself carries, so the card has an image from the
-    // moment it appears rather than after the bypass chain reaches the article page.
+    // moment it appears rather than after the parsing chain reaches the article page.
     // processEntry upgrades it to the page's og:image when there is one.
     const feedImage = pickFeedImage(item, feedHtmlSource);
 

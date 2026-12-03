@@ -8,13 +8,13 @@ nonisolated enum BypassStrategy: String, TolerantEnum {
     /// The web's `<select>` labels (apps/web/src/pages/Sources.tsx).
     var label: String {
         switch self {
-        case .default: "Bypass · default chain"
-        case .ladder: "Bypass · Ladder (self-hosted)"
-        case .googlebot: "Bypass · Googlebot only"
-        case .wayback: "Bypass · web.archive.org"
-        case .archive_ph: "Bypass · archive.ph"
-        case .none: "Bypass off (plain)"
-        case .unknown: "Bypass · unknown"
+        case .default: "Parsing · default chain"
+        case .ladder: "Parsing · Ladder (self-hosted)"
+        case .googlebot: "Parsing · Googlebot only"
+        case .wayback: "Parsing · web.archive.org"
+        case .archive_ph: "Parsing · archive.ph"
+        case .none: "Parsing off (plain)"
+        case .unknown: "Parsing · unknown"
         }
     }
 }

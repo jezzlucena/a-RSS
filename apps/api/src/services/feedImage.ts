@@ -3,7 +3,7 @@ import type { EntryImage } from '@a-rss/shared';
 
 /**
  * Picks an illustration from what the RSS item itself carries, so a new entry has an
- * image the moment pollSource inserts it instead of waiting for the paywall-bypass
+ * image the moment pollSource inserts it instead of waiting for the parsing-strategy
  * chain in processEntry to reach the article page. processEntry later upgrades this
  * to the page's og:image when it finds one; see the comment there.
  *
