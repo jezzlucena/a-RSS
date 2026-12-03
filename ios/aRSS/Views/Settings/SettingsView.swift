@@ -519,7 +519,7 @@ struct DiagnosticsSection: View {
         } header: {
             KickerText("Diagnostics")
         } footer: {
-            Text("Entries the summarizer couldn't fetch or summarize. Common causes: hard paywalls, blocked archives, transient network errors. Retry re-fetches; Dismiss hides the article for good.")
+            Text("Entries the summarizer couldn't fetch or summarize. Common causes: pages that need a sign-in, unavailable archives, transient network errors. Retry re-fetches; Dismiss hides the article for good.")
         }
     }
 

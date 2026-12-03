@@ -308,9 +308,9 @@ export default function SettingsPage() {
           )}
         </div>
         <p className="mt-2 max-w-prose text-sm text-muted">
-          Entries the summarizer couldn't fetch or summarize. Common causes: hard paywalls,
-          blocked archives, transient network errors. Retry re-fetches; Dismiss hides the
-          article for good.
+          Entries the summarizer couldn't fetch or summarize. Common causes: pages that need a
+          sign-in, unavailable archives, transient network errors. Retry re-fetches; Dismiss
+          hides the article for good.
         </p>
 
         {diagnosticsOpen && (

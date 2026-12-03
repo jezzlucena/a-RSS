@@ -8,11 +8,11 @@ nonisolated enum BypassStrategy: String, TolerantEnum {
     /// The web's `<select>` labels (apps/web/src/pages/Sources.tsx).
     var label: String {
         switch self {
-        case .default: "Parsing · default chain"
-        case .ladder: "Parsing · Ladder (self-hosted)"
-        case .googlebot: "Parsing · Googlebot only"
-        case .wayback: "Parsing · web.archive.org"
-        case .archive_ph: "Parsing · archive.ph"
+        case .default: "Parsing · automatic"
+        case .ladder: "Parsing · reader proxy"
+        case .googlebot: "Parsing · crawler view"
+        case .wayback: "Parsing · Internet Archive"
+        case .archive_ph: "Parsing · alternate archive"
         case .none: "Parsing off (plain)"
         case .unknown: "Parsing · unknown"
         }

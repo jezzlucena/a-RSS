@@ -191,11 +191,11 @@ export default function SourcesPage() {
                 className={chipSelect}
                 title="Parsing strategy"
               >
-                <option value="default">Parsing · default chain</option>
-                <option value="ladder">Parsing · Ladder (self-hosted)</option>
-                <option value="googlebot">Parsing · Googlebot only</option>
-                <option value="wayback">Parsing · web.archive.org</option>
-                <option value="archive_ph">Parsing · archive.ph</option>
+                <option value="default">Parsing · automatic</option>
+                <option value="ladder">Parsing · reader proxy</option>
+                <option value="googlebot">Parsing · crawler view</option>
+                <option value="wayback">Parsing · Internet Archive</option>
+                <option value="archive_ph">Parsing · alternate archive</option>
                 <option value="none">Parsing off (plain)</option>
               </select>
               <button
