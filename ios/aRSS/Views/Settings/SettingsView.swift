@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Mirrors apps/web/src/pages/Settings.tsx: account, appearance, AI providers, speech,
-/// password and diagnostics.
+/// password, diagnostics and account deletion.
 struct SettingsView: View {
     @Environment(AuthStore.self) private var auth
     @Environment(ThemeStore.self) private var theme
@@ -43,6 +43,7 @@ struct SettingsView: View {
             SpeechSettingsSection()
             PasswordSection()
             DiagnosticsSection()
+            DeleteAccountSection()
         }
         .scrollContentBackground(.hidden)
         .background(Color.paper.ignoresSafeArea())
@@ -383,6 +384,78 @@ struct PasswordSection: View {
             status = had ? "Password updated" : "Password set"
         } catch {
             self.error = error.userMessage(fallback: "Could not update password")
+        }
+    }
+}
+
+/// Mirrors `DeleteAccountSection` in the web's Settings.tsx. Deleting is immediate and
+/// permanent, so it takes two deliberate steps: reveal the form, then type the account's own
+/// email (the server checks it too). The App Store requires apps that create accounts to offer
+/// this in the app itself. On success the auth store goes anonymous and RootView shows sign-in.
+struct DeleteAccountSection: View {
+    @Environment(AuthStore.self) private var auth
+    @Environment(AppEnvironment.self) private var environment
+
+    @State private var confirming = false
+    @State private var confirmation = ""
+    @State private var deleting = false
+    @State private var error: String?
+
+    private var typed: String { confirmation.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+    private var matches: Bool { auth.me.map { typed == $0.email } ?? false }
+
+    var body: some View {
+        Section {
+            if confirming {
+                // No email content type on purpose: autofill would complete the confirmation.
+                TextField("Type your email to confirm", text: $confirmation)
+                    .keyboardType(.emailAddress)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                if let error {
+                    ErrorBanner(message: error)
+                }
+                Button(role: .destructive) {
+                    Task { await submit() }
+                } label: {
+                    Text(deleting ? "Deleting…" : "Delete my account permanently").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glass)
+                .disabled(!matches || deleting)
+                Button {
+                    confirming = false
+                    confirmation = ""
+                    error = nil
+                } label: {
+                    Text("Cancel").frame(maxWidth: .infinity)
+                }
+                .disabled(deleting)
+            } else {
+                Button(role: .destructive) {
+                    confirming = true
+                } label: {
+                    Text("Delete account…").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glass)
+            }
+        } header: {
+            KickerText("Delete account")
+        } footer: {
+            Text("Permanently deletes your account and everything stored for it: your feeds and categories, the articles and summaries collected for you, your reading history, and any provider keys you saved. This takes effect immediately and cannot be undone."
+                 + (confirming ? " Enter \(auth.me?.email ?? "your email") exactly." : ""))
+        }
+    }
+
+    private func submit() async {
+        guard matches, !deleting else { return }
+        deleting = true
+        error = nil
+        do {
+            try await auth.deleteAccount(email: typed)
+            environment.toasts.info("Your account has been deleted")
+        } catch {
+            self.error = error.userMessage(fallback: "Could not delete the account")
+            deleting = false
         }
     }
 }

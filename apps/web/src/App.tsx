@@ -13,6 +13,8 @@ import SourcesPage from '@/pages/Sources';
 import CategoriesPage from '@/pages/Categories';
 import SettingsPage from '@/pages/Settings';
 import EntryDetailPage from '@/pages/EntryDetail';
+import PrivacyPage from '@/pages/Privacy';
+import TermsPage from '@/pages/Terms';
 
 export default function App() {
   const hydrate = useAuthStore((s) => s.hydrate);
@@ -36,6 +38,9 @@ export default function App() {
       <Route path="/auth/login" element={<LoginPage />} />
       <Route path="/auth/signup" element={<SignupPage />} />
       <Route path="/auth/magic" element={<MagicConsumePage />} />
+      {/* Public on purpose: readable signed out, and linkable from the App Store listing. */}
+      <Route path="/privacy" element={<PrivacyPage />} />
+      <Route path="/terms" element={<TermsPage />} />
 
       <Route
         element={

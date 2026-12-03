@@ -114,6 +114,17 @@ export default function SignupPage() {
               Sign in →
             </Link>
           </p>
+          <p className="mt-6 max-w-sm text-xs leading-relaxed text-muted">
+            By creating an account, you agree to the{' '}
+            <Link to="/terms" className="text-ink underline decoration-rule underline-offset-2 hover:text-vermilion">
+              Terms and Conditions
+            </Link>{' '}
+            and acknowledge the{' '}
+            <Link to="/privacy" className="text-ink underline decoration-rule underline-offset-2 hover:text-vermilion">
+              Privacy Policy
+            </Link>
+            .
+          </p>
         </div>
       </div>
     </main>

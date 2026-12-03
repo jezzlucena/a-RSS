@@ -14,6 +14,7 @@ nonisolated protocol ARSSAPI: Sendable {
     func signInWithApple(_ request: AppleAuthRequest) async throws -> AuthTokensResponse
     func changePassword(_ request: ChangePasswordRequest) async throws -> AuthTokensResponse
     func logout() async throws
+    func deleteAccount(_ request: DeleteAccountRequest) async throws
 
     // Me
     func me() async throws -> MeResponse
@@ -76,6 +77,7 @@ nonisolated final class LiveARSSAPI: ARSSAPI {
     func signInWithApple(_ request: AppleAuthRequest) async throws -> AuthTokensResponse { try await client.send(Endpoints.apple(request)) }
     func changePassword(_ request: ChangePasswordRequest) async throws -> AuthTokensResponse { try await client.send(Endpoints.changePassword(request)) }
     func logout() async throws { try await client.send(Endpoints.logout) }
+    func deleteAccount(_ request: DeleteAccountRequest) async throws { try await client.send(Endpoints.deleteAccount(request)) }
 
     func me() async throws -> MeResponse { try await client.send(Endpoints.me) }
     func updateSpeechSettings(_ request: UpdateSpeechSettingsRequest) async throws -> SpeechSettings { try await client.send(Endpoints.updateSpeechSettings(request)) }

@@ -144,3 +144,8 @@ nonisolated struct ChangePasswordRequest: Encodable, Sendable {
     /// Only sent when the account already has a password (web: included only if truthy).
     var currentPassword: String?
 }
+
+/// `POST /me/delete`: the account's own email, typed as confirmation.
+nonisolated struct DeleteAccountRequest: Encodable, Sendable {
+    var email: String
+}

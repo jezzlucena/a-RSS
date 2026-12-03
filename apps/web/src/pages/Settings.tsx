@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
+import { toast } from 'react-toastify';
 import { useAuthStore } from '@/stores/auth';
 import { useFeedStore } from '@/stores/feed';
 import { useThemeStore, type ThemePreference } from '@/stores/theme';
@@ -390,6 +392,20 @@ export default function SettingsPage() {
           </div>
         )}
       </section>
+
+      <DeleteAccountSection />
+
+      <section className="mt-14 border-t-2 border-ink pt-8">
+        <h2 className="font-mono text-chip uppercase text-muted">Legal</h2>
+        <p className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+          <Link to="/privacy" className="text-ink underline decoration-vermilion underline-offset-4 hover:text-vermilion">
+            Privacy Policy
+          </Link>
+          <Link to="/terms" className="text-ink underline decoration-vermilion underline-offset-4 hover:text-vermilion">
+            Terms and Conditions
+          </Link>
+        </p>
+      </section>
     </div>
   );
 }
@@ -755,6 +771,112 @@ function SpeechSection() {
         {error && <p role="alert" className="text-sm text-vermilion">{error}</p>}
         {status && <p role="status" className="text-sm text-muted">{status}</p>}
       </form>
+    </section>
+  );
+}
+
+// Deleting is immediate and permanent, so it takes two deliberate steps: open the form,
+// then type the account's own email. The server checks the same thing (`confirmation_mismatch`).
+// On success the auth store goes anonymous and RequireAuth sends the browser to the sign-in page.
+function DeleteAccountSection() {
+  const me = useAuthStore((s) => s.me);
+  const deleteAccount = useAuthStore((s) => s.deleteAccount);
+  const [open, setOpen] = useState(false);
+  const [confirmation, setConfirmation] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!me) return null;
+  const typed = confirmation.trim().toLowerCase();
+  const matches = typed === me.email;
+
+  function close() {
+    setOpen(false);
+    setConfirmation('');
+    setError(null);
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!matches || deleting) return;
+    setDeleting(true);
+    setError(null);
+    try {
+      await deleteAccount(typed);
+      toast('Your account has been deleted');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete the account');
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <section className="mt-14 border-t-2 border-ink pt-8">
+      <h2 className="font-mono text-chip uppercase text-muted">Danger zone</h2>
+      <h3 className="font-display mt-2 text-2xl font-semibold tracking-tight">Delete account</h3>
+      <p className="mt-2 max-w-prose text-sm text-muted">
+        Permanently deletes your account and everything stored for it: your feeds and categories,
+        the articles and summaries collected for you, your reading history, and any provider keys
+        you saved. This takes effect immediately and cannot be undone. Export your feeds from the
+        Sources page first if you want to keep the list.
+      </p>
+
+      {!open ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="mt-6 border border-vermilion px-4 py-2 font-mono text-chip uppercase text-vermilion hover:bg-vermilion hover:text-paper"
+        >
+          Delete account…
+        </button>
+      ) : (
+        <form onSubmit={handleSubmit} className="mt-6 max-w-md space-y-5">
+          <div>
+            <label htmlFor="delete-account-email" className="font-mono text-chip uppercase leading-normal text-muted">
+              Type your email to confirm
+            </label>
+            <input
+              id="delete-account-email"
+              type="email"
+              autoComplete="off"
+              autoFocus
+              value={confirmation}
+              onChange={(e) => setConfirmation(e.target.value)}
+              placeholder={me.email}
+              aria-describedby="delete-account-hint"
+              required
+              className="mt-2 w-full border-0 border-b border-rule bg-transparent py-2 font-display text-base placeholder:text-muted/60 focus:border-ink focus:outline-none"
+            />
+            <p id="delete-account-hint" className="mt-1 font-mono text-[11px] text-muted">
+              Enter {me.email} exactly.
+            </p>
+          </div>
+
+          {error && (
+            <p role="alert" className="border-l-2 border-vermilion pl-3 text-sm text-vermilion-deep">
+              {error}
+            </p>
+          )}
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="submit"
+              disabled={!matches || deleting}
+              className="bg-vermilion px-4 py-2 font-mono text-chip uppercase text-paper hover:bg-vermilion-deep disabled:opacity-50"
+            >
+              {deleting ? 'Deleting…' : 'Delete my account permanently'}
+            </button>
+            <button
+              type="button"
+              onClick={close}
+              disabled={deleting}
+              className="border border-ink px-4 py-2 font-mono text-chip uppercase text-ink hover:bg-ink hover:text-paper disabled:opacity-50"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
     </section>
   );
 }

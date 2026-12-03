@@ -132,6 +132,15 @@ final class AuthStore {
         status = .anonymous
     }
 
+    /// Deletes the account and everything stored for it; `email` is the account's own address,
+    /// typed as confirmation. If the server refuses, this throws and nothing changes locally.
+    /// Otherwise the session ends the way `logout()` ends it: that call is also what removes
+    /// the refresh cookie from the Keychain vault, which only follows `/auth/` responses.
+    func deleteAccount(email: String) async throws {
+        try await api.deleteAccount(DeleteAccountRequest(email: email))
+        await logout()
+    }
+
     /// Stores call this with any error they catch; a dead session flips the app to the login
     /// screen instead of leaving a half-working UI behind.
     func noteError(_ error: any Error) {

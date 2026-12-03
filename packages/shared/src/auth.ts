@@ -50,6 +50,15 @@ export const changePasswordRequest = z.object({
 });
 export type ChangePasswordRequest = z.infer<typeof changePasswordRequest>;
 
+/**
+ * `POST /me/delete`. The account's own email, typed by the person as confirmation: deletion
+ * is immediate and cannot be undone, so a stray request must not be enough.
+ */
+export const deleteAccountRequest = z.object({
+  email: emailSchema,
+});
+export type DeleteAccountRequest = z.infer<typeof deleteAccountRequest>;
+
 export const meResponse = z.object({
   id: z.string(),
   email: z.string(),

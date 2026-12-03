@@ -30,6 +30,12 @@ interface AuthState {
   saveSpeechSettings: (body: UpdateSpeechSettingsRequest) => Promise<void>;
   removeSpeechCredential: () => Promise<void>;
   logout: () => Promise<void>;
+  /**
+   * Delete the account and everything stored for it. `email` is the account's own address,
+   * typed as confirmation. On success the session is gone; on failure nothing has changed
+   * locally and the error is thrown for the form to show.
+   */
+  deleteAccount: (email: string) => Promise<void>;
 }
 
 /** The provider the account currently summarizes with, as reported by /me. */
@@ -155,5 +161,12 @@ export const useAuthStore = create<AuthState>((set) => ({
       setAccessToken(null);
       set({ status: 'anonymous', me: null });
     }
+  },
+
+  deleteAccount: async (email) => {
+    await api('/me/delete', { method: 'POST', body: { email } });
+    stopReadAloud();
+    setAccessToken(null);
+    set({ status: 'anonymous', me: null });
   },
 }));

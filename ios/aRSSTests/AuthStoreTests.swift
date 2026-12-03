@@ -50,6 +50,31 @@ struct AuthStoreTests {
         #expect(store.status == .unknown)
     }
 
+    @Test func deletingTheAccountEndsTheSessionLikeALogout() async throws {
+        let api = FakeARSSAPI()
+        let store = AuthStore(api: api)
+        try await store.login(email: "a@b.com", password: "secret123")
+        try await store.deleteAccount(email: "a@b.com")
+        #expect(api.deleteAccountCalls == ["a@b.com"])
+        #expect(api.logoutCalls == 1, "the logout call is what clears the Keychain copy of the refresh cookie")
+        #expect(store.status == .anonymous)
+        #expect(store.me == nil)
+        #expect(api.accessTokens == ["access-1", nil])
+    }
+
+    @Test func aRefusedDeletionLeavesTheSessionAlone() async throws {
+        let api = FakeARSSAPI()
+        api.deleteAccountError = .http(status: 400, code: "confirmation_mismatch", message: "That email does not match this account", retryable: false)
+        let store = AuthStore(api: api)
+        try await store.login(email: "a@b.com", password: "secret123")
+        await #expect(throws: APIError.self) {
+            try await store.deleteAccount(email: "someone@else.com")
+        }
+        #expect(api.logoutCalls == 0)
+        #expect(store.status == .authenticated)
+        #expect(store.me != nil)
+    }
+
     @Test func logoutClearsLocallyEvenIfTheServerCallFails() async throws {
         let api = FakeARSSAPI()
         let store = AuthStore(api: api)

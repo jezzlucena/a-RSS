@@ -2,6 +2,8 @@ import Foundation
 
 /// Transient, non-blocking error notices — the iOS stand-in for react-toastify. The web only
 /// ever shows error toasts (no success toasts), and only for background/optimistic failures.
+/// The one exception on both clients is the notice after an account is deleted, because the
+/// screen that asked for it is gone by then.
 @Observable
 final class ToastCenter {
     struct Toast: Identifiable, Equatable {

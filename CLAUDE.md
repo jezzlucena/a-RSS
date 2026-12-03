@@ -26,7 +26,7 @@ the `HttpError`/`errorHandler` pair. `config/env.ts` is the only file that reads
 `process.env`.
 
 `apps/web/src`: `pages/` (one default-exported component per route), `components/`
-(only Layout, RequireAuth, GoogleButton, ReadAloudButton — named exports), `stores/` (Zustand),
+(only Layout, RequireAuth, GoogleButton, ReadAloudButton, LegalDocument — named exports), `stores/` (Zustand),
 `lib/` (`api.ts` fetch client, `timeAgo.ts`, `readAloud.ts` speech synthesis), `styles/index.css`
 (palette tokens).
 Sub-components used by exactly one page live at the bottom of that page's file.
@@ -187,6 +187,14 @@ link auto-creates users. The web client keeps the access token in a module varia
 `lib/api.ts` (never localStorage); a reload always does refresh → `/me`. iOS does the
 same with `HTTPCookieStorage`.
 
+`POST /me/delete` (body: the account's own email, else 400 `confirmation_mismatch`) deletes
+the account for good: `services/accountDeletion.ts` removes sources (and their queued polls),
+entries, read receipts, categories, auth tokens, then the user, in that order so a failed
+run can simply be repeated. **A new user-owned collection must be added there**, and the
+Privacy Policy's deletion paragraph with it. Both Settings screens offer it behind a typed
+confirmation (the App Store requires in-app deletion); iOS ends the session through
+`logout()` so the Keychain copy of the refresh cookie goes too.
+
 ### Data model and entry lifecycle
 
 Models: `User`, `Source` (unique per `{userId, feedUrl}`), `Entry` (unique per
@@ -301,6 +309,13 @@ refused (`normalizeBaseUrl`). Per-provider credentials live on `User.llm.credent
 
 - Routing: `react-router-dom` 7, table in `App.tsx`. One pathless route wraps
   `RequireAuth` + `Layout`. Feed views are `all`, `category:<id>`, `source:<id>`.
+- `/privacy` and `/terms` (`pages/Privacy.tsx`, `pages/Terms.tsx`) are public, outside
+  `RequireAuth` and `Layout`, and share the `LegalDocument` shell. Operator, contact address,
+  governing law and effective date come from `lib/legal.ts`. **Both documents describe what
+  the code does** (what is stored, what goes to which provider, the one cookie, the one
+  localStorage key, third-party requests from the page): a change to any of that is also an
+  edit to the matching paragraph and to `effectiveDate`. They are linked from Login, Signup
+  and the bottom of Settings; the iOS app has no link to them yet.
 - Stores: plain `create()`, no middleware. `auth` (status/me), `feed`, `sources`
   (+ unread counts), `theme`. The only localStorage key is `arss-theme`.
 - The top-bar theme button cycles Light, Dark, System on every client (`cycle` in
@@ -521,6 +536,11 @@ message that reads correctly verbatim in the UI, and an honest `retryable`.
 - `POST /sources/:id/refresh` runs the poll synchronously in the request (bulk refresh enqueues).
 - `getFeed` loads every entry id in the view per page request. Fine at personal scale, O(n).
 - Deleting a source cascades entries but orphans its `ReadReceipt` rows.
+- Deleting a source or an account leaves the entries' cached images in object storage
+  (`imageStore.ts` has no delete).
+- Deleting an account doesn't revoke Sign in with Apple tokens on Apple's side (the API holds
+  no Apple client secret), and an access token already issued outlives the account by up to
+  15 minutes: a request made with it in that window can create documents no account owns.
 - Access tokens aren't revoked on password change (15 min exposure).
 - `exportOpmlBlob` in `Sources.tsx` bypasses the api client (no 401 retry, `alert()` on failure).
 - `EntryDetail.tsx` swallows summarize errors; `Feed.tsx` surfaces them. Inconsistent.

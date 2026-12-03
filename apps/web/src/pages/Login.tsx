@@ -185,6 +185,19 @@ export default function LoginPage() {
                 Create an account →
               </Link>
             </p>
+            {/* Signing in can create an account (magic link, Google), so the notice is here
+                as well as on the signup page. */}
+            <p className="mt-6 max-w-sm text-xs leading-relaxed text-muted">
+              By signing in or creating an account, you agree to the{' '}
+              <Link to="/terms" className="text-ink underline decoration-rule underline-offset-2 hover:text-vermilion">
+                Terms and Conditions
+              </Link>{' '}
+              and acknowledge the{' '}
+              <Link to="/privacy" className="text-ink underline decoration-rule underline-offset-2 hover:text-vermilion">
+                Privacy Policy
+              </Link>
+              .
+            </p>
           </div>
         </section>
       </div>

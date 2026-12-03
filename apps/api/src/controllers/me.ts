@@ -3,6 +3,7 @@ import {
   LLM_PROVIDER_BY_ID,
   llmProviderId,
   selectLlmProviderRequest,
+  deleteAccountRequest,
   upsertLlmCredentialRequest,
   updateSpeechSettingsRequest,
   type LlmProviderId,
@@ -14,6 +15,8 @@ import { HttpError } from '../middleware/errors.js';
 import { encryptSecret } from '../services/userSecrets.js';
 import { buildLlmSettings, managedProviderKey, normalizeBaseUrl, MANAGED_NOT_AVAILABLE_MESSAGE } from '../services/llm/index.js';
 import { buildSpeechSettings } from '../services/speech.js';
+import { deleteAccountData } from '../services/accountDeletion.js';
+import { clearRefreshCookie } from '../services/tokens.js';
 
 async function loadUser(req: Request): Promise<UserDoc> {
   const user = await User.findById(getUserId(req));
@@ -145,4 +148,22 @@ export const removeSpeechCredential: RequestHandler = async (req, res) => {
   user.speech.provider = 'system';
   await user.save();
   res.json(buildSpeechSettings(user));
+};
+
+/**
+ * Deletes the account and everything stored for it, at once and for good. The body must
+ * repeat the account's email. The refresh cookie is cleared with the response; an access
+ * token already issued stays valid until it expires (15 minutes), but there is no longer a
+ * user behind it, so `/me` answers 404 and the clients drop it.
+ */
+export const deleteAccount: RequestHandler = async (req, res) => {
+  const user = await loadUser(req);
+  const { email } = deleteAccountRequest.parse(req.body);
+  if (email !== user.email) {
+    throw new HttpError(400, 'confirmation_mismatch', 'That email does not match this account');
+  }
+  await deleteAccountData(user.id);
+  req.log.info({ userId: user.id }, 'account deleted');
+  clearRefreshCookie(res);
+  res.status(204).end();
 };

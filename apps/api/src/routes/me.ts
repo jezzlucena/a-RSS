@@ -1,11 +1,12 @@
 import { Router } from 'express';
 import { requireAuth } from '../middleware/auth.js';
-import { getMe, removeLlmCredential, selectLlmProvider, upsertLlmCredential, updateSpeechSettings, removeSpeechCredential } from '../controllers/me.js';
+import { getMe, removeLlmCredential, selectLlmProvider, upsertLlmCredential, updateSpeechSettings, removeSpeechCredential, deleteAccount } from '../controllers/me.js';
 
 const router = Router();
 
 router.use(requireAuth);
 router.get('/', getMe);
+router.post('/delete', deleteAccount);
 router.put('/speech', updateSpeechSettings);
 router.delete('/speech', removeSpeechCredential);
 router.put('/llm', selectLlmProvider);

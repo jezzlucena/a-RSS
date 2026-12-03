@@ -14,6 +14,7 @@ nonisolated enum Endpoints {
     static func apple(_ body: AppleAuthRequest) throws -> APIRequest { try .post("/auth/apple", body: body, retryOnUnauthorized: false) }
     static func changePassword(_ body: ChangePasswordRequest) throws -> APIRequest { try .post("/auth/change-password", body: body) }
     static var logout: APIRequest { .post("/auth/logout", retryOnUnauthorized: false) }
+    static func deleteAccount(_ body: DeleteAccountRequest) throws -> APIRequest { try .post("/me/delete", body: body) }
 
     // MARK: Me
     static var me: APIRequest { .get("/me") }

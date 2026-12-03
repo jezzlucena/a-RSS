@@ -21,6 +21,8 @@ final class FakeARSSAPI: ARSSAPI {
     var removeCredentialCalls: [LLMProviderID] = []
     var loginResult: Result<AuthTokensResponse, APIError> = .success(AuthTokensResponse(accessToken: "access-1", expiresIn: 900))
     var logoutCalls = 0
+    var deleteAccountCalls: [String] = []
+    var deleteAccountError: APIError?
 
     var speechSettings = SpeechSettings.defaults
     var speechSettingsCalls: [UpdateSpeechSettingsRequest] = []
@@ -81,6 +83,10 @@ final class FakeARSSAPI: ARSSAPI {
     @MainActor func signInWithApple(_ request: AppleAuthRequest) async throws -> AuthTokensResponse { try loginResult.get() }
     @MainActor func changePassword(_ request: ChangePasswordRequest) async throws -> AuthTokensResponse { try loginResult.get() }
     @MainActor func logout() async throws { logoutCalls += 1 }
+    @MainActor func deleteAccount(_ request: DeleteAccountRequest) async throws {
+        deleteAccountCalls.append(request.email)
+        if let deleteAccountError { throw deleteAccountError }
+    }
 
     @MainActor func me() async throws -> MeResponse { try meResult.get() }
     @MainActor func updateSpeechSettings(_ request: UpdateSpeechSettingsRequest) async throws -> SpeechSettings {
