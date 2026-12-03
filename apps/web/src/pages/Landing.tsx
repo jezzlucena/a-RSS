@@ -266,7 +266,7 @@ function TheEdit() {
               <div className="mt-3 h-1.5 bg-rule">
                 <div className="lp-gauge h-full bg-ink" />
               </div>
-              <div className="mt-4 max-h-28 min-h-0 flex-1 overflow-hidden lg:max-h-none">
+              <div className="lp-container mt-4 max-h-28 min-h-0 flex-1 lg:max-h-none">
                 <div className="lp-press font-display text-[13px] leading-[1.62]">
                   <p className="font-mono text-[10px] uppercase tracking-chip text-muted">{SAMPLE.source}</p>
                   <p className="text-lg font-semibold leading-[1.62]">{SAMPLE.title}</p>
@@ -277,7 +277,7 @@ function TheEdit() {
               </div>
             </div>
 
-            <article className="self-start border-2 border-ink bg-paper p-5 shadow-[6px_6px_0_rgb(var(--color-vermilion))] sm:p-7">
+            <article className="lp-article mt-28 self-start border-2 border-ink bg-paper p-5 shadow-[6px_6px_0_rgb(var(--color-vermilion))] sm:p-7">
               <p className="font-mono text-chip uppercase leading-normal text-muted">{SAMPLE.source}, 2h ago</p>
               <h3 className="mt-2 font-display text-xl font-semibold leading-snug sm:text-2xl">{SAMPLE.title}</h3>
               {/* Screen readers get the finished summary once; the typing is for the eye. */}
@@ -404,7 +404,7 @@ function EveryScreen() {
 function DevicePanel({ name, line, where, children }: { name: string; line: string; where: ReactNode; children: ReactNode }) {
   return (
     <div className="lp-reel-panel">
-      <div className="flex h-[min(38svh,17rem)] items-center justify-center" aria-hidden>
+      <div className="flex h-[min(38svh,17rem)]" aria-hidden>
         {children}
       </div>
       <h3 className="mt-5 font-display text-3xl font-semibold tracking-tight sm:text-4xl">{name}</h3>
@@ -443,22 +443,66 @@ function MiniFeed({ count }: { count: number }) {
   );
 }
 
+// Markup for the fold in landing.css: a fixed right half and a left "flap" that is the cover.
+// The two inner screens have no border where they meet, because the Duo's crease is not a
+// visible line on the open display.
 function DuoArt() {
   return (
     <div className="lp-duo-body">
-      <div className="lp-duo-left rounded-l-2xl border-2 border-r border-ink bg-paper p-3">
-        <MiniFeed count={3} />
+      <div className="lp-duo-fixed rounded-r-2xl border-2 border-l-0 border-ink bg-paper p-3">
+        <p className="font-display text-xs font-semibold leading-tight">Night ferries return to Port Almar</p>
+        <p className="mt-1.5 font-display text-[9px] leading-snug text-muted">The council voted 7 to 2 to restore overnight service after eleven years.</p>
+        <div className="mt-2"><MiniStory title="Three bullets" /></div>
       </div>
-      <div className="lp-duo-right">
-        <div className="lp-duo-face rounded-r-2xl border-2 border-l border-ink bg-paper p-3">
-          <p className="font-display text-xs font-semibold leading-tight">Night ferries return to Port Almar</p>
-          <p className="mt-1.5 font-display text-[9px] leading-snug text-muted">The council voted 7 to 2 to restore overnight service after eleven years.</p>
-          <div className="mt-2"><MiniStory title="Three bullets" /></div>
-        </div>
-        <div className="lp-duo-face lp-duo-cover flex flex-col rounded-2xl border-2 border-ink bg-ink p-3 text-paper">
-          <p className="font-display text-lg font-semibold leading-none">a<span className="italic text-vermilion">—</span>RSS</p>
-          <p className="mt-auto font-display text-[11px] font-semibold leading-tight">Night ferries return to Port Almar</p>
+      <div className="lp-duo-flap">
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-core rounded-l-2xl" />
+        <div className="lp-duo-face rounded-l-2xl border-2 border-r-0 border-ink bg-paper p-3">
+          <p className="font-display text-lg font-semibold leading-none mb-2">a<span className="italic text-vermilion">—</span>RSS</p>
           <p className="mt-1 font-mono text-[8px] uppercase tracking-chip opacity-70">3 unread</p>
+          <MiniFeed count={3} />
+        </div>
+        <div className="lp-duo-face lp-duo-cover flex flex-col rounded-r-2xl border-2 border-ink bg-paper p-3">
+          <p className="font-display text-lg font-semibold leading-none mb-2">a<span className="italic text-vermilion">—</span>RSS</p>
+          <p className="mt-1 font-mono text-[8px] uppercase tracking-chip opacity-70">3 unread</p>
+          <MiniFeed count={3} />
         </div>
       </div>
     </div>

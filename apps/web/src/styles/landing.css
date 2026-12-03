@@ -111,23 +111,22 @@
 }
 
 /* The edit: the article is pressed flat while the summary is typed. */
+.lp-container {
+  perspective: 1500px;
+}
+
 .lp-press {
   position: relative;
-  transform-origin: top;
-  transform: scaleY(calc(1 - var(--squeeze, 0) * 0.84));
+  transform-style: preserve-3d;
+  transform-origin: right;
+  transform: rotateY(calc(var(--squeeze, 0) * -90deg));
   will-change: transform;
 }
-.lp-press::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(
-    to bottom,
-    rgb(var(--color-ink)) 0 0.72em,
-    transparent 0.72em 1.62em
-  );
-  opacity: calc(var(--squeeze, 0) * 1.5);
-  pointer-events: none;
+@media (max-width: 1024px) {
+  .lp-press {
+    transform-origin: bottom;
+    transform: rotateX(calc(var(--squeeze, 0) * 90deg));
+  }
 }
 .lp-gauge {
   transform-origin: left;
@@ -147,6 +146,14 @@
     opacity: 0;
   }
 }
+.lp-article {
+  transform: translateX(calc(var(--squeeze) * (-100% - 3em)));
+}
+@media (max-width: 1024px) {
+  .lp-article {
+    transform: translateY(calc(var(--squeeze) * -100%));
+  }
+}
 
 /* Every screen: a sideways reel. The track's transform is set from JavaScript because the
    distance depends on its measured width. */
@@ -162,9 +169,14 @@
   flex: none;
 }
 
-/* iPhone Duo: the right half swings shut over the left like a folded paper. Its back face
-   is the cover screen. No overflow:hidden on these three, or the 3D would be flattened. */
+/* iPhone Duo. The right half stays put; the left half is the cover, hinged on the centre
+   line, and swings open from right to left like the front page of a paper. The moving half
+   is a thin slab, not a sheet: inner screen at z 0, cover screen --duo-depth behind it,
+   solid layers and an edge strip in between, so it has a visible side while it turns.
+   Flat-on, depth can't show in 3D, so both halves also carry a hard drop edge underneath.
+   No overflow:hidden on body or cover, or the 3D would be flattened. */
 .lp-duo {
+  --duo-depth: 7px;
   width: 100%;
   height: 100%;
   perspective: 1500px;
@@ -174,22 +186,22 @@
   /* Sized from the panel's height, so it can never spill over the caption below it. */
   height: 100%;
   max-width: 100%;
-  aspect-ratio: 5 / 4.1;
-  margin-inline: auto;
+  aspect-ratio: 1.41 / 1;
   transform-style: preserve-3d;
-  /* Shut, the phone is only the left half; slide it over so it stays centred. */
-  transform: translateX(calc((1 - var(--open, 1)) * 25%));
+  /* Shut, the phone is only the right half; slide it over so it stays centred. */
+  transform: translateX(calc((1 - var(--open, 1)) * -25%));
 }
-.lp-duo-left {
-  position: absolute;
-  inset: 0 50% 0 0;
-}
-.lp-duo-right {
+.lp-duo-fixed {
   position: absolute;
   inset: 0 0 0 50%;
-  transform-origin: left center;
+}
+.lp-duo-flap {
+  position: absolute;
+  /* Half a pixel past the centre line, so no seam shows between the two inner screens. */
+  inset: 0 calc(50% - 0.5px) 0 0;
+  transform-origin: right center;
   transform-style: preserve-3d;
-  transform: rotateY(calc((1 - var(--open, 1)) * -178deg));
+  transform: rotateY(calc((1 - var(--open, 1)) * 178deg));
   will-change: transform;
 }
 .lp-duo-face {
@@ -199,7 +211,64 @@
   -webkit-backface-visibility: hidden;
 }
 .lp-duo-cover {
-  transform: rotateY(180deg);
+  transform: translateZ(calc(var(--duo-depth) * -1)) rotateY(180deg);
+}
+/* The slab's filling: two solid layers between the screens. */
+.lp-duo-core {
+  position: absolute;
+  inset: 0;
+  background: rgb(var(--color-ink));
+  transform: translateZ(calc(var(--duo-depth) * var(--nth-child) * -0.025));
+  --nth-child: 1;
+}
+.lp-duo-core:nth-child(2) { --nth-child: 2 }
+.lp-duo-core:nth-child(3) { --nth-child: 3 }
+.lp-duo-core:nth-child(4) { --nth-child: 4 }
+.lp-duo-core:nth-child(5) { --nth-child: 5 }
+.lp-duo-core:nth-child(6) { --nth-child: 6 }
+.lp-duo-core:nth-child(7) { --nth-child: 7 }
+.lp-duo-core:nth-child(8) { --nth-child: 8 }
+.lp-duo-core:nth-child(9) { --nth-child: 9 }
+.lp-duo-core:nth-child(10) { --nth-child: 10 }
+.lp-duo-core:nth-child(11) { --nth-child: 11 }
+.lp-duo-core:nth-child(12) { --nth-child: 12 }
+.lp-duo-core:nth-child(13) { --nth-child: 13 }
+.lp-duo-core:nth-child(14) { --nth-child: 14 }
+.lp-duo-core:nth-child(15) { --nth-child: 15 }
+.lp-duo-core:nth-child(16) { --nth-child: 16 }
+.lp-duo-core:nth-child(17) { --nth-child: 17 }
+.lp-duo-core:nth-child(18) { --nth-child: 18 }
+.lp-duo-core:nth-child(19) { --nth-child: 19 }
+.lp-duo-core:nth-child(20) { --nth-child: 20 }
+.lp-duo-core:nth-child(21) { --nth-child: 21 }
+.lp-duo-core:nth-child(22) { --nth-child: 22 }
+.lp-duo-core:nth-child(23) { --nth-child: 23 }
+.lp-duo-core:nth-child(24) { --nth-child: 24 }
+.lp-duo-core:nth-child(25) { --nth-child: 25 }
+.lp-duo-core:nth-child(26) { --nth-child: 26 }
+.lp-duo-core:nth-child(27) { --nth-child: 27 }
+.lp-duo-core:nth-child(28) { --nth-child: 28 }
+.lp-duo-core:nth-child(29) { --nth-child: 29 }
+.lp-duo-core:nth-child(30) { --nth-child: 30 }
+.lp-duo-core:nth-child(31) { --nth-child: 31 }
+.lp-duo-core:nth-child(32) { --nth-child: 32 }
+.lp-duo-core:nth-child(33) { --nth-child: 33 }
+.lp-duo-core:nth-child(34) { --nth-child: 34 }
+.lp-duo-core:nth-child(35) { --nth-child: 35 }
+.lp-duo-core:nth-child(36) { --nth-child: 36 }
+.lp-duo-core:nth-child(37) { --nth-child: 37 }
+.lp-duo-core:nth-child(38) { --nth-child: 38 }
+.lp-duo-core:nth-child(39) { --nth-child: 39 }
+.lp-duo-core:nth-child(40) { --nth-child: 40 }
+/* Its outer edge: a strip turned a quarter turn so it runs from the inner screen back to
+   the cover. This is the side you see while the cover swings. */
+.lp-duo-edge {
+  position: absolute;
+  inset: 0.9rem auto 0.9rem 0;
+  width: var(--duo-depth);
+  background: rgb(var(--color-ink));
+  transform-origin: left center;
+  transform: rotateY(90deg);
 }
 
 /* ── In this edition ────────────────────────────────────────────────────── */
