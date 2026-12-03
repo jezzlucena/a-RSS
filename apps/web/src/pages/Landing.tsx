@@ -136,7 +136,7 @@ function FrontPage() {
         <span className="text-ink">Free on the web</span>
       </div>
 
-      <div className="relative mt-6 sm:mt-10">
+      <div className="relative mt-6 sm:mt-10 mb-6 sm:mb-10">
         <h1 className="lp-wordmark font-display font-semibold" aria-label="a-RSS">
           <span className="lp-wordmark-a" aria-hidden>a</span>
           <span className="lp-wordmark-dash italic text-vermilion" aria-hidden>—</span>
@@ -255,13 +255,13 @@ function TheEdit() {
             This is what happens when you open an article. Keep scrolling.
           </p>
 
-          <div className="mt-5 grid min-h-0 flex-1 gap-5 lg:mt-8 lg:grid-cols-2 lg:gap-12">
+          <div className="mt-5 grid min-h-0 flex-1 gap-5 lg:mt-8 grid-cols-2 gap-12">
             <div className="flex min-h-0 flex-col" aria-hidden>
               <div className="flex items-baseline gap-3">
                 <span className="font-display text-5xl font-semibold tabular-nums leading-none sm:text-7xl">
                   {words.toLocaleString('en-US')}
                 </span>
-                <span className="font-mono text-chip uppercase text-muted">words to read</span>
+                <span className="font-mono text-chip uppercase text-muted whitespace-nowrap">words to read</span>
               </div>
               <div className="mt-3 h-1.5 bg-rule">
                 <div className="lp-gauge h-full bg-ink" />

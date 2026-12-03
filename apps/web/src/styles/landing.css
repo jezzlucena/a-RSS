@@ -62,7 +62,7 @@
 }
 
 .lp-seal {
-  width: clamp(9rem, 22vw, 17rem);
+  width: clamp(5rem, 22vw, 17rem);
   transform: rotate(calc(var(--scroll) * 0.11deg));
   will-change: transform;
 }
@@ -120,13 +120,8 @@
   transform-style: preserve-3d;
   transform-origin: right;
   transform: rotateY(calc(var(--squeeze, 0) * -90deg));
+  opacity: calc(1 - var(--squeeze));
   will-change: transform;
-}
-@media (max-width: 1024px) {
-  .lp-press {
-    transform-origin: bottom;
-    transform: rotateX(calc(var(--squeeze, 0) * 90deg));
-  }
 }
 .lp-gauge {
   transform-origin: left;
@@ -147,12 +142,7 @@
   }
 }
 .lp-article {
-  transform: translateX(calc(var(--squeeze) * (-100% - 3em)));
-}
-@media (max-width: 1024px) {
-  .lp-article {
-    transform: translateY(calc(var(--squeeze) * -100%));
-  }
+  transform: translateX(calc(var(--squeeze) * (-100% - 1em)));
 }
 
 /* Every screen: a sideways reel. The track's transform is set from JavaScript because the
