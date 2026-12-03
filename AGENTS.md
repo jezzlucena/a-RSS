@@ -310,13 +310,23 @@ refused (`normalizeBaseUrl`). Per-provider credentials live on `User.llm.credent
 
 - Routing: `react-router-dom` 7, table in `App.tsx`. One pathless route wraps
   `RequireAuth` + `Layout`. Feed views are `all`, `category:<id>`, `source:<id>`.
+- The landing page (`pages/Landing.tsx`) is the App Store listing's Marketing URL. `/` shows
+  it to signed-out visitors and sends signed-in readers to the feed (`HomeRoute` in
+  `App.tsx`); `/about` always shows it. Its motion is scroll-driven with no library:
+  `lib/scrollStage.ts` measures once per frame and writes CSS custom properties (`--view`,
+  `--pin`, `--exit` per `[data-scene]`; `--scroll`, `--page`, `--vel` on the root),
+  `styles/landing.css` (imported by the page, `lp-` classes only) turns them into
+  transforms, and `prefers-reduced-motion` un-pins everything. Its App Store buttons link to
+  `VITE_APP_STORE_URL` and read "Coming soon to the App Store" while that is empty. Its copy
+  makes product claims: keep them true, as with the legal pages. `index.html` carries the
+  matching meta description.
 - `/privacy` and `/terms` (`pages/Privacy.tsx`, `pages/Terms.tsx`) are public, outside
   `RequireAuth` and `Layout`, and share the `LegalDocument` shell. Operator, contact address,
   governing law and effective date come from `lib/legal.ts`. **Both documents describe what
   the code does** (what is stored, what goes to which provider, the one cookie, the one
   localStorage key, third-party requests from the page): a change to any of that is also an
-  edit to the matching paragraph and to `effectiveDate`. They are linked from Login, Signup
-  and the bottom of Settings; the iOS app has no link to them yet.
+  edit to the matching paragraph and to `effectiveDate`. They are linked from Login, Signup,
+  the landing page and the bottom of Settings; the iOS app has no link to them yet.
 - Stores: plain `create()`, no middleware. `auth` (status/me), `feed`, `sources`
   (+ unread counts), `theme`. The only localStorage key is `arss-theme`.
 - The top-bar theme button cycles Light, Dark, System on every client (`cycle` in

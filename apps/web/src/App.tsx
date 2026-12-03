@@ -15,6 +15,7 @@ import SettingsPage from '@/pages/Settings';
 import EntryDetailPage from '@/pages/EntryDetail';
 import PrivacyPage from '@/pages/Privacy';
 import TermsPage from '@/pages/Terms';
+import LandingPage from '@/pages/Landing';
 
 export default function App() {
   const hydrate = useAuthStore((s) => s.hydrate);
@@ -41,6 +42,10 @@ export default function App() {
       {/* Public on purpose: readable signed out, and linkable from the App Store listing. */}
       <Route path="/privacy" element={<PrivacyPage />} />
       <Route path="/terms" element={<TermsPage />} />
+      {/* The landing page: what a signed-out visitor gets at `/` (the App Store listing's
+          Marketing URL), and always at `/about` so it can be read while signed in. */}
+      <Route path="/" element={<HomeRoute />} />
+      <Route path="/about" element={<LandingPage />} />
 
       <Route
         element={
@@ -51,7 +56,6 @@ export default function App() {
           </RequireAuth>
         }
       >
-        <Route path="/" element={<Navigate to="/feed/all" replace />} />
         <Route path="/feed/all" element={<FeedPage />} />
         <Route path="/feed/:viewKind/:viewId" element={<FeedPage />} />
         <Route path="/sources" element={<SourcesPage />} />
@@ -74,4 +78,13 @@ export default function App() {
       />
     </>
   );
+}
+
+// `/` is the landing page for visitors and the feed for readers. While the session is still
+// being restored it renders nothing, so a signed-in reload never flashes the landing page.
+function HomeRoute() {
+  const status = useAuthStore((s) => s.status);
+  if (status === 'unknown') return null;
+  if (status === 'authenticated') return <Navigate to="/feed/all" replace />;
+  return <LandingPage />;
 }

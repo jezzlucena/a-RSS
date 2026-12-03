@@ -1,0 +1,272 @@
+/* The landing page (pages/Landing.tsx) only. Every number that moves something here is a
+   custom property written by lib/scrollStage.ts: --scroll (px), --page and --vel on .lp;
+   --view, --pin and --exit on each [data-scene]; --squeeze and --open by the two pinned
+   scenes. Colours are the palette tokens from index.css, so both themes work unchanged.
+   Under prefers-reduced-motion the engine reports fixed values and the block at the bottom
+   un-pins the tall sections, leaving a plain, fully readable page. */
+
+.lp {
+  --scroll: 0;
+  --page: 0;
+  --vel: 0;
+  --lp-header: 3.5rem;
+  /* clip, not hidden: hidden would make this a scroll container and break position: sticky. */
+  overflow-x: clip;
+}
+.lp [data-scene] {
+  --view: 0.5;
+  --pin: 0;
+  --exit: 0;
+}
+/* index.css indents every paragraph after the first, as in the reader. Not here. */
+.lp p {
+  text-indent: 0;
+}
+
+.lp-progress {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 60;
+  height: 3px;
+  background: rgb(var(--color-vermilion));
+  transform-origin: left;
+  transform: scaleX(var(--page));
+}
+
+/* ── Front page ─────────────────────────────────────────────────────────── */
+
+.lp-hero {
+  min-height: calc(100vh - var(--lp-header));
+  min-height: calc(100svh - var(--lp-header));
+}
+.lp-wordmark {
+  font-size: clamp(5.25rem, 23vw, 21rem);
+  line-height: 0.8;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+/* As the front page scrolls away the name is pulled apart and the dash stretches to hold
+   it together. Offsets are in em so the proportions survive the clamp above. */
+.lp-wordmark > span {
+  display: inline-block;
+  will-change: transform;
+}
+.lp-wordmark-a {
+  transform: translateX(calc(var(--exit) * -0.34em));
+}
+.lp-wordmark-dash {
+  transform: scaleX(calc(1 + var(--exit) * 0.8));
+}
+.lp-wordmark-rss {
+  transform: translateX(calc(var(--exit) * 0.34em));
+}
+
+.lp-seal {
+  width: clamp(9rem, 22vw, 17rem);
+  transform: rotate(calc(var(--scroll) * 0.11deg));
+  will-change: transform;
+}
+.lp-seal text {
+  font-family: theme('fontFamily.mono');
+  font-size: 9.4px;
+  letter-spacing: 0.2em;
+  fill: currentColor;
+}
+
+/* Two bands running against each other; scroll speed leans them over. */
+.lp-ticker {
+  overflow: hidden;
+  /* Wider than the page, so leaning never shows the paper behind the band's ends. */
+  margin-inline: -1.5rem;
+  transform: skewX(calc(var(--vel) * -14deg));
+}
+.lp-ticker-track {
+  display: flex;
+  width: max-content;
+  animation: lp-marquee 48s linear infinite;
+}
+.lp-ticker-track[data-reverse] {
+  animation-direction: reverse;
+  animation-duration: 62s;
+}
+@keyframes lp-marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* ── Pinned scenes ──────────────────────────────────────────────────────── */
+
+.lp-pin {
+  position: relative;
+  height: 340vh;
+}
+.lp-pin-stage {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  padding-top: var(--lp-header);
+  overflow: hidden;
+}
+
+/* The edit: the article is pressed flat while the summary is typed. */
+.lp-press {
+  position: relative;
+  transform-origin: top;
+  transform: scaleY(calc(1 - var(--squeeze, 0) * 0.84));
+  will-change: transform;
+}
+.lp-press::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgb(var(--color-ink)) 0 0.72em,
+    transparent 0.72em 1.62em
+  );
+  opacity: calc(var(--squeeze, 0) * 1.5);
+  pointer-events: none;
+}
+.lp-gauge {
+  transform-origin: left;
+  transform: scaleX(calc(1 - var(--squeeze, 0) * 0.95));
+}
+.lp-caret {
+  display: inline-block;
+  width: 0.5ch;
+  height: 1em;
+  margin-left: 1px;
+  vertical-align: -0.12em;
+  background: rgb(var(--color-vermilion));
+  animation: lp-blink 0.9s steps(1) infinite;
+}
+@keyframes lp-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* Every screen: a sideways reel. The track's transform is set from JavaScript because the
+   distance depends on its measured width. */
+.lp-reel {
+  display: flex;
+  gap: clamp(1.5rem, 4vw, 4rem);
+  width: max-content;
+  padding-inline: clamp(1.5rem, 6vw, 6rem);
+  will-change: transform;
+}
+.lp-reel-panel {
+  width: min(84vw, 34rem);
+  flex: none;
+}
+
+/* iPhone Duo: the right half swings shut over the left like a folded paper. Its back face
+   is the cover screen. No overflow:hidden on these three, or the 3D would be flattened. */
+.lp-duo {
+  width: 100%;
+  height: 100%;
+  perspective: 1500px;
+}
+.lp-duo-body {
+  position: relative;
+  /* Sized from the panel's height, so it can never spill over the caption below it. */
+  height: 100%;
+  max-width: 100%;
+  aspect-ratio: 5 / 4.1;
+  margin-inline: auto;
+  transform-style: preserve-3d;
+  /* Shut, the phone is only the left half; slide it over so it stays centred. */
+  transform: translateX(calc((1 - var(--open, 1)) * 25%));
+}
+.lp-duo-left {
+  position: absolute;
+  inset: 0 50% 0 0;
+}
+.lp-duo-right {
+  position: absolute;
+  inset: 0 0 0 50%;
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  transform: rotateY(calc((1 - var(--open, 1)) * -178deg));
+  will-change: transform;
+}
+.lp-duo-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.lp-duo-cover {
+  transform: rotateY(180deg);
+}
+
+/* ── In this edition ────────────────────────────────────────────────────── */
+
+.lp-numeral {
+  font-size: clamp(6rem, 13vw, 11rem);
+  line-height: 0.8;
+  color: transparent;
+  -webkit-text-stroke: 1.5px rgb(var(--color-rule));
+  transform: translateY(calc((var(--view) - 0.5) * -7rem));
+  will-change: transform;
+}
+
+.lp [data-reveal] {
+  opacity: 0;
+  transform: translateY(2.75rem);
+  clip-path: inset(0 0 100% 0);
+  transition:
+    opacity 0.6s ease,
+    transform 0.9s cubic-bezier(0.2, 0.7, 0.1, 1),
+    clip-path 0.9s cubic-bezier(0.2, 0.7, 0.1, 1);
+  transition-delay: calc(var(--i, 0) * 80ms);
+}
+.lp [data-reveal][data-in] {
+  opacity: 1;
+  transform: none;
+  clip-path: inset(-1rem);
+}
+
+/* ── The small print, set large ─────────────────────────────────────────── */
+
+.lp-slogan {
+  /* Sized so the longest line fits a phone's width with room to slide. */
+  font-size: clamp(3rem, 12.5vw, 12rem);
+  line-height: 0.88;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+  transform: translateX(calc((var(--view) - 0.5) * var(--dir, 1) * 26vw));
+  will-change: transform;
+}
+
+/* ── Reduced motion: nothing pins, nothing slides, everything is there ─── */
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-pin {
+    height: auto;
+  }
+  .lp-pin-stage {
+    position: static;
+    height: auto;
+    overflow: visible;
+    padding-block: 4rem;
+  }
+  .lp-reel {
+    width: auto;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .lp-ticker-track,
+  .lp-caret {
+    animation: none;
+  }
+  .lp [data-reveal] {
+    transition: none;
+  }
+  .lp-press {
+    max-height: 9rem;
+    overflow: hidden;
+  }
+}
