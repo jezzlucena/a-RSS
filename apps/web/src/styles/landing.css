@@ -1,6 +1,6 @@
 /* The landing page (pages/Landing.tsx) only. Every number that moves something here is a
    custom property written by lib/scrollStage.ts: --scroll (px), --page and --vel on .lp;
-   --view, --pin and --exit on each [data-scene]; --squeeze and --open by the two pinned
+   --view, --pin and --exit on each [data-scene]; --read, --press and --open by the two pinned
    scenes. Colours are the palette tokens from index.css, so both themes work unchanged.
    Under prefers-reduced-motion the engine reports fixed values and the block at the bottom
    un-pins the tall sections, leaving a plain, fully readable page. */
@@ -110,22 +110,59 @@
   overflow: hidden;
 }
 
-/* The edit: the article is pressed flat while the summary is typed. */
-.lp-container {
-  perspective: 1500px;
+/* The edit: one card. The article scrolls through it while its key phrases are marked, is
+   pressed flat, and the summary is typed in its place. Sizes follow the viewport's width
+   and height together, and everything inside is in em, so the scene shrinks as a whole on a
+   small or short screen; Landing.tsx's useFitScale sets --fit if that still isn't enough. */
+.lp-edit {
+  width: 100%;
+  margin-block: auto;
+  font-size: clamp(0.72rem, min(3.9vw, 2.05svh), 1.0625rem);
+  transform: scale(var(--fit, 1));
+  transform-origin: top center;
 }
-
-.lp-press {
-  position: relative;
-  transform-style: preserve-3d;
-  transform-origin: right;
-  transform: rotateY(calc(var(--squeeze, 0) * -90deg));
-  opacity: calc(1 - var(--squeeze));
-  will-change: transform;
+.lp-edit-title {
+  font-size: clamp(1.7rem, min(9.5vw, 6svh), 3.75rem);
+}
+.lp-edit-count {
+  font-size: clamp(2rem, min(11vw, 6.5svh), 4.5rem);
 }
 .lp-gauge {
   transform-origin: left;
-  transform: scaleX(calc(1 - var(--squeeze, 0) * 0.95));
+  transform: scaleX(calc(1 - var(--press, 0) * 0.95));
+}
+.lp-edit-summary {
+  opacity: var(--press, 0);
+}
+/* The article sits over the summary's footprint, clipped to it. */
+.lp-edit-window {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  transform-origin: top;
+  transform: scaleY(calc(1 - var(--press, 0)));
+  opacity: calc(1 - var(--press, 0));
+  -webkit-mask-image: linear-gradient(#000 78%, transparent);
+  mask-image: linear-gradient(#000 78%, transparent);
+}
+/* `top` is a share of the window's height and the translation a share of the reel's own, so
+   --read 0 shows the article's start and 1 its end, whatever either of them measures. */
+.lp-edit-reel {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(var(--read, 0) * 100%);
+  transform: translateY(calc(var(--read, 0) * -100%));
+  will-change: transform;
+}
+/* A marker stroke that is drawn as the reel reaches the phrase (--at, its place in the
+   article) and is complete by the time the phrase is certain to be inside the window. */
+.lp-edit-mark {
+  --fill: clamp(0, (var(--read, 0) - var(--at, 0)) * 16 + 1, 1);
+  background-image: linear-gradient(rgb(var(--color-vermilion) / 0.3), rgb(var(--color-vermilion) / 0.3));
+  background-repeat: no-repeat;
+  background-size: calc(var(--fill) * 100%) 100%;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 .lp-caret {
   display: inline-block;
@@ -141,10 +178,6 @@
     opacity: 0;
   }
 }
-.lp-article {
-  transform: translateX(calc(var(--squeeze) * (-100% - 1em)));
-}
-
 /* Every screen: a sideways reel. The track's transform is set from JavaScript because the
    distance depends on its measured width. */
 .lp-reel {
@@ -323,9 +356,5 @@
   }
   .lp [data-reveal] {
     transition: none;
-  }
-  .lp-press {
-    max-height: 9rem;
-    overflow: hidden;
   }
 }

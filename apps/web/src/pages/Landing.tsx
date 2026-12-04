@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
 import { useThemeStore } from '@/stores/theme';
 import { LEGAL } from '@/lib/legal';
@@ -38,6 +38,46 @@ const SAMPLE = {
 };
 const SUMMARY_LENGTH = summaryLength(SAMPLE.summary);
 const SUMMARY_WORDS = [SAMPLE.summary.intro, ...SAMPLE.summary.bullets].join(' ').split(/\s+/).length;
+
+// The phrases the summary is made of, in the order they appear in the article. The scene
+// marks each one as the article scrolls past it, so every string here must occur verbatim
+// in SAMPLE.paragraphs.
+const KEY_PHRASES = [
+  'voted 7 to 2 on Tuesday to restore overnight ferry service',
+  'an eleven-year gap',
+  'Three routes will return in March',
+  'every forty minutes between midnight and five',
+  '$4.2 million a year',
+  'a new harbor fee on cruise ships',
+  'night-shift nurses and dock workers',
+];
+
+interface ArticleSegment {
+  text: string;
+  /** Set on a key phrase: how far through the article it sits, 0..1. */
+  at?: number;
+}
+
+/** The sample article cut into plain runs and key phrases, each phrase with its position. */
+function buildArticleSegments(paragraphs: string[], phrases: string[]): ArticleSegment[][] {
+  const total = paragraphs.reduce((sum, paragraph) => sum + paragraph.length, 0);
+  let before = 0;
+  return paragraphs.map((paragraph) => {
+    const segments: ArticleSegment[] = [];
+    let cursor = 0;
+    for (const phrase of phrases) {
+      const index = paragraph.indexOf(phrase, cursor);
+      if (index < 0) continue;
+      if (index > cursor) segments.push({ text: paragraph.slice(cursor, index) });
+      segments.push({ text: phrase, at: (before + index) / total });
+      cursor = index + phrase.length;
+    }
+    if (cursor < paragraph.length) segments.push({ text: paragraph.slice(cursor) });
+    before += paragraph.length;
+    return segments;
+  });
+}
+const ARTICLE_SEGMENTS = buildArticleSegments(SAMPLE.paragraphs, KEY_PHRASES);
 
 const TICKER_TOP = ['One sentence', 'Three bullets', 'The full article underneath', 'Free on the web', 'iPhone Duo', 'iPad', 'Mac', 'Read aloud'];
 const TICKER_BOTTOM = ['Your feeds', 'Your AI', 'Your key', 'No ads', 'No trackers', 'Light and dark', 'OPML in, OPML out', 'Every thirty minutes'];
@@ -223,81 +263,105 @@ function TickerBand({ items, className, reverse }: { items: string[]; className:
 }
 
 // The signature scene. The section is several screens tall and its stage sticks, so scroll
-// distance becomes time: the article is pressed flat while the summary is typed, one
-// character per few pixels. It reuses the reader's own `revealSummary`, so the order of
-// typing (intro, then each bullet) is exactly what the product does.
+// distance becomes time. Everything happens inside one card, so the scene needs no more
+// room than the finished summary does: the article scrolls through the card while the
+// phrases that matter are marked, it is pressed flat into the rule under the headline, and
+// the summary is typed where it was. The typing reuses the reader's own `revealSummary`,
+// so its order (intro, then each bullet) is exactly what the product does.
 function TheEdit() {
   const sectionRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
   const [count, setCount] = useState(0);
   const [words, setWords] = useState(SAMPLE.wordsInFull);
+  const [pressed, setPressed] = useState(false);
 
   useSceneProgress(sectionRef, (metrics) => {
-    const squeeze = easeInOut(segment(metrics.pin, 0.03, 0.62));
-    stageRef.current?.style.setProperty('--squeeze', squeeze.toFixed(4));
-    setCount(Math.round(segment(metrics.pin, 0.14, 0.9) * SUMMARY_LENGTH));
-    setWords(Math.round(SAMPLE.wordsInFull - (SAMPLE.wordsInFull - SUMMARY_WORDS) * squeeze));
+    const read = segment(metrics.pin, 0.03, 0.5);
+    const press = easeInOut(segment(metrics.pin, 0.5, 0.62));
+    stageRef.current?.style.setProperty('--read', read.toFixed(4));
+    stageRef.current?.style.setProperty('--press', press.toFixed(4));
+    setCount(Math.round(segment(metrics.pin, 0.6, 0.93) * SUMMARY_LENGTH));
+    setWords(Math.round(SAMPLE.wordsInFull - (SAMPLE.wordsInFull - SUMMARY_WORDS) * press));
+    setPressed(press > 0);
   });
+  useFitScale(frameRef, boxRef);
 
   const shown = revealSummary(SAMPLE.summary, count);
   const typing = count > 0 && count < SUMMARY_LENGTH;
   // The caret sits at the end of whichever line is being typed.
   const caretLine = !typing ? -1 : shown.bullets.length === 0 ? 0 : shown.bullets.length;
+  const status = count >= SUMMARY_LENGTH ? 'Summarized' : pressed ? 'Summarizing…' : 'Reading…';
 
   return (
     <section ref={sectionRef} className="lp-pin" aria-labelledby="lp-edit-title">
       <div ref={stageRef} className="lp-pin-stage">
-        <div className="mx-auto flex h-full max-w-6xl flex-col px-4 py-5 sm:px-6 lg:py-10">
-          <h2 id="lp-edit-title" className="font-display text-4xl font-semibold leading-none tracking-tight sm:text-6xl">
-            Long story, short.
-          </h2>
-          <p className="mt-3 max-w-prose text-sm leading-relaxed text-muted sm:text-base">
-            This is what happens when you open an article. Keep scrolling.
-          </p>
-
-          <div className="mt-5 grid min-h-0 flex-1 gap-5 lg:mt-8 grid-cols-2 gap-12">
-            <div className="flex min-h-0 flex-col" aria-hidden>
-              <div className="flex items-baseline gap-3">
-                <span className="font-display text-5xl font-semibold tabular-nums leading-none sm:text-7xl">
+        <div ref={frameRef} className="mx-auto flex h-full max-w-6xl flex-col px-4 py-4 sm:px-6 lg:py-10">
+          <div ref={boxRef} className="lp-edit grid items-center gap-x-12 lg:grid-cols-[5fr_6fr]">
+            <div>
+              <h2 id="lp-edit-title" className="lp-edit-title font-display font-semibold leading-none tracking-tight">
+                Long story, short.
+              </h2>
+              <p className="mt-[0.6em] text-[0.95em] leading-snug text-muted">Keep scrolling to open an article.</p>
+              <div className="mt-[0.9em] flex items-baseline gap-[0.6em]" aria-hidden>
+                <span className="lp-edit-count font-display font-semibold tabular-nums leading-none">
                   {words.toLocaleString('en-US')}
                 </span>
-                <span className="font-mono text-chip uppercase text-muted whitespace-nowrap">words to read</span>
+                <span className="whitespace-nowrap font-mono text-chip uppercase text-muted">words to read</span>
               </div>
-              <div className="mt-3 h-1.5 bg-rule">
+              <div className="mt-[0.6em] h-1.5 bg-rule" aria-hidden>
                 <div className="lp-gauge h-full bg-ink" />
-              </div>
-              <div className="lp-container mt-4 max-h-28 min-h-0 flex-1 lg:max-h-none">
-                <div className="lp-press font-display text-[13px] leading-[1.62]">
-                  <p className="font-mono text-[10px] uppercase tracking-chip text-muted">{SAMPLE.source}</p>
-                  <p className="text-lg font-semibold leading-[1.62]">{SAMPLE.title}</p>
-                  {SAMPLE.paragraphs.map((paragraph, i) => (
-                    <p key={i}>{paragraph}</p>
-                  ))}
-                </div>
               </div>
             </div>
 
-            <article className="lp-article mt-28 self-start border-2 border-ink bg-paper p-5 shadow-[6px_6px_0_rgb(var(--color-vermilion))] sm:p-7">
-              <p className="font-mono text-chip uppercase leading-normal text-muted">{SAMPLE.source}, 2h ago</p>
-              <h3 className="mt-2 font-display text-xl font-semibold leading-snug sm:text-2xl">{SAMPLE.title}</h3>
-              {/* Screen readers get the finished summary once; the typing is for the eye. */}
+            <article className="mb-[6px] mr-[6px] mt-[1.1em] border-2 border-ink bg-paper p-[1.15em] shadow-[6px_6px_0_rgb(var(--color-vermilion))] lg:mt-0 lg:p-[1.6em]">
+              <p className="flex justify-between gap-3 font-mono text-chip uppercase leading-normal text-muted">
+                <span className="truncate">{SAMPLE.source}, 2h ago</span>
+                <span className="flex-none text-vermilion" aria-hidden>
+                  {status}
+                </span>
+              </p>
+              <h3 className="mt-[0.4em] font-display text-[1.3em] font-semibold leading-snug">{SAMPLE.title}</h3>
+              {/* Screen readers get the finished summary once; the motion is for the eye. */}
               <p className="sr-only">
                 {SAMPLE.summary.intro} {SAMPLE.summary.bullets.join(' ')}
               </p>
-              <div aria-hidden>
-                <p className="mt-4 font-display text-base leading-snug sm:text-lg">
-                  <Typed full={SAMPLE.summary.intro} shown={shown.intro ?? ''} caret={caretLine === 0} />
-                </p>
-                <ul className="mt-4 space-y-2 text-sm leading-relaxed sm:text-[15px]">
-                  {SAMPLE.summary.bullets.map((bullet, i) => (
-                    <li key={i} className="grid grid-cols-[1.25em_1fr]">
-                      <span className={i < shown.bullets.length ? 'text-vermilion' : 'text-rule'}>—</span>
-                      <span>
-                        <Typed full={bullet} shown={shown.bullets[i] ?? ''} caret={caretLine === i + 1} />
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+              {/* The summary is in the flow and keeps its final footprint from the start (see
+                  Typed), so it alone sets the card's height; the article is laid over it. */}
+              <div className="relative mt-[0.8em]" aria-hidden>
+                <div className="lp-edit-summary">
+                  <p className="font-display text-[1.1em] leading-snug">
+                    <Typed full={SAMPLE.summary.intro} shown={shown.intro ?? ''} caret={caretLine === 0} />
+                  </p>
+                  <ul className="mt-[0.8em] space-y-[0.45em] leading-snug">
+                    {SAMPLE.summary.bullets.map((bullet, i) => (
+                      <li key={i} className="grid grid-cols-[1.25em_1fr]">
+                        <span className={i < shown.bullets.length ? 'text-vermilion' : 'text-rule'}>—</span>
+                        <span>
+                          <Typed full={bullet} shown={shown.bullets[i] ?? ''} caret={caretLine === i + 1} />
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="lp-edit-window">
+                  <div className="lp-edit-reel space-y-[0.7em] font-display text-[0.92em] leading-normal">
+                    {ARTICLE_SEGMENTS.map((segments, i) => (
+                      <p key={i}>
+                        {segments.map((part, j) =>
+                          part.at === undefined ? (
+                            part.text
+                          ) : (
+                            <span key={j} className="lp-edit-mark" style={{ '--at': part.at.toFixed(3) } as CSSProperties}>
+                              {part.text}
+                            </span>
+                          ),
+                        )}
+                      </p>
+                    ))}
+                  </div>
+                </div>
               </div>
             </article>
           </div>
@@ -305,6 +369,32 @@ function TheEdit() {
       </div>
     </section>
   );
+}
+
+/**
+ * Last line of defence for very short viewports: when `box` is taller than the room inside
+ * `frame`, shrink it to fit (`--fit`, applied by `.lp-edit`). The type sizes in landing.css
+ * already follow the viewport, so on ordinary screens this stays at 1. `offsetHeight` ignores
+ * transforms, so the measurement does not feed back into itself.
+ */
+function useFitScale(frameRef: RefObject<HTMLElement | null>, boxRef: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    const frame = frameRef.current;
+    const box = boxRef.current;
+    if (!frame || !box) return;
+    const fit = (): void => {
+      const style = getComputedStyle(frame);
+      const room = frame.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      const natural = box.offsetHeight;
+      const scale = room > 0 && natural > room ? room / natural : 1;
+      box.style.setProperty('--fit', scale.toFixed(4));
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(frame);
+    observer.observe(box);
+    fit();
+    return () => observer.disconnect();
+  }, [frameRef, boxRef]);
 }
 
 /** Typed text that keeps its final footprint: what is not typed yet is there but invisible. */
